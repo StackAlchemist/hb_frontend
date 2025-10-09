@@ -1,0 +1,83 @@
+@import url("https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap");
+@import "tailwindcss";
+
+:root {
+  --bright-blue: #0362f2;
+  --dark-grey: #171717;
+  --white: #ffffff;
+  --bright-grey: #616161;
+}
+
+body {
+  font-family: "Poppins", sans-serif;
+}
+
+h1,
+p,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  cursor: default;
+}
+
+@theme {
+  --color-bright-blue: var(--bright-blue);
+  --color-dark-grey: var(--dark-grey);
+  --color-bright-grey: var(--bright-grey);
+  --color-light-grey: #f3f3f3;
+  --color-lighter-grey: #767676;
+  --color-white: var(--white);
+}
+/* @layer utilities {
+  .bg-bright-blue {
+    background-color: var(--bright-blue);
+  }
+  .bg-dark-grey {
+    background-color: var(--dark-grey);
+  }
+  .bg-bright-grey {
+    background-color: var(--bright-grey);
+  }
+  .text-bright-blue {
+    color: var(--bright-blue);
+  }
+  .text-dark-grey {
+    color: var(--dark-grey);
+  }
+  .text-bright-grey {
+    color: var(--bright-grey);
+  }
+  .text-white {
+    color: var(--white);
+  }
+  .border-bright-blue {
+    border-color: var(--bright-blue);
+  }
+  .border-dark-grey {
+    border-color: var(--dark-grey);
+  }
+  .border-bright-grey {
+    border-color: var(--bright-grey);
+  }
+} */
+.loader {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #fff;
+  border-bottom-color: transparent;
+  border-radius: 50%;
+  display: inline-block;
+  box-sizing: border-box;
+  animation: rotation 1s linear infinite;
+}
+
+@keyframes rotation {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
