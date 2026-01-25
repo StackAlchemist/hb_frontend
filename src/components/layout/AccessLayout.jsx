@@ -10,53 +10,67 @@ export const MainAccess = () => {
   const { AccessButton } = Buttons;
   const [searchParams] = useSearchParams();
   const tab = searchParams.get("tab") || "access";
+
   return (
-    <div className="w-full h-screen flex items-center justify-center">
+    <div className="w-full min-h-screen flex flex-col-reverse lg:flex-row relative">
+      {/* Left Side - Image Section (Background on mobile) */}
       <div
-        className="w-[50%] h-full bg-bright-blue flex justify-between items-center flex-col pt-8"
+        className="w-full lg:w-1/2 absolute lg:relative inset-0 lg:h-screen bg-bright-blue flex justify-between items-center flex-col pt-6 sm:pt-8 lg:pt-8 opacity-20 lg:opacity-100"
         style={{
           backgroundImage: `url(${loginBG})`,
           backgroundSize: "cover",
           backgroundPosition: "center",
         }}
       >
-        <SecondaryLogo className="text-white" />
-        <img src={doctor} alt="" className="max-h-[92%] object-cover" />
+        <div className="px-4 hidden lg:block">
+          <SecondaryLogo className="text-white w-32 sm:w-40 lg:w-auto" />
+        </div>
+        <img
+          src={doctor}
+          alt="Doctor"
+          className="max-h-[75%] sm:max-h-[80%] lg:max-h-[92%] object-cover hidden lg:block"
+        />
       </div>
-      <div className="w-[50%] h-full flex flex-col py-14 px-24 gap-8 ">
-        <h1 className="text-[1.3rem]">
+
+      {/* Right Side - Content Section */}
+      <div className="w-full lg:w-1/2 min-h-screen lg:h-screen flex flex-col py-8 sm:py-10 lg:py-14 px-4 sm:px-6 md:px-12 lg:px-16 xl:px-24 gap-6 sm:gap-8 relative z-10">
+        <h1 className="text-base sm:text-lg lg:text-xl xl:text-[1.3rem] leading-relaxed">
           To help us tailor your experience and ensure you're accessing the
           right features, kindly choose the category that applies to you
         </h1>
-        <div className="h-full flex justify-between items-center border border-bright-blue rounded-xl p-6 flex-col gap-6  ">
-          <Link to="/access?tab=new patient">
+
+        <div className="flex-1 flex flex-col justify-center lg:justify-between items-center border border-bright-blue rounded-xl p-4 sm:p-5 lg:p-6 gap-4 sm:gap-5 lg:gap-6 bg-white/95 lg:bg-transparent">
+          <Link to="/access?tab=new patient" className="w-full">
             <AccessButton
-              title={"I’m a New Patient"}
+              title={"I'm a New Patient"}
               text={
                 "I want to create a new account so I can book appointments with specialists online and manage my health easily."
               }
             />
           </Link>
-          <Link to="/access?tab=returning patient">
+
+          <Link to="/access?tab=returning patient" className="w-full">
             <AccessButton
-              title={"I’m a Returning Patient"}
+              title={"I'm a Returning Patient"}
               text={
                 "I already have an account and would like to log in to book appointments or access my medical information."
               }
               blue
             />
           </Link>
-          <Link to="/access?tab=new doctor">
+
+          <Link to="/access?tab=new doctor" className="w-full">
             <AccessButton
-              title={"I’m a New Doctor"}
+              title={"I'm a New Doctor"}
               text={
                 "I already have an account and would like to log in to manage my appointments, and connect with patients."
               }
             />
           </Link>
-          <Link to="/access?tab=returning doctor">
+
+          <Link to="/access?tab=returning doctor" className="w-full">
             <AccessButton
-              title={"I’m a Returning Doctor"}
+              title={"I'm a Returning Doctor"}
               text={
                 "I already have an account and would like to log in to manage my appointments, and connect with patients."
               }
@@ -64,7 +78,8 @@ export const MainAccess = () => {
             />
           </Link>
         </div>
-        <h4 className="text-xs text-center text-bright-blue">
+
+        <h4 className="text-xs sm:text-sm text-center text-bright-blue">
           Your selection helps us guide you through the most relevant process.
         </h4>
       </div>
@@ -461,7 +476,7 @@ export const DoctorSignup = () => {
                 >
                   {day}
                 </button>
-              )
+              ),
             )}
           </div>
         </div>
