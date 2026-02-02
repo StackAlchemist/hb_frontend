@@ -19,12 +19,11 @@ export default function DashboardLayout() {
 
   const handleNavigate = (tab) => {
     const routeMap = {
-      dashboard: "/dashboard",
-      "find-doctor": "/dashboard/find-doctor",
-      appointment: "/dashboard/appointments",
-      records: "/dashboard/records",
-      profile: "/dashboard/profile",
-      home: "/",
+      dashboard: "/patient-dashboard",
+      "find-doctor": "/patient-dashboard/find-doctor",
+      appointment: "/patient-dashboard/appointments",
+      records: "/patient-dashboard/records",
+      profile: "/patient-dashboard/profile",
     };
 
     if (routeMap[tab]) {

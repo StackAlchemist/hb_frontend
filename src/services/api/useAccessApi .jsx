@@ -63,7 +63,7 @@ const useAccessApi = () => {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-        }
+        },
       );
       const data = response.data;
       if (response.status === 200) {
@@ -127,7 +127,7 @@ const useAccessApi = () => {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-        }
+        },
       );
       const data = response.data;
       if (response.status === 200 || response.status === 201) {
@@ -172,7 +172,7 @@ const useAccessApi = () => {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-        }
+        },
       );
       const data = response.data;
       if (response.status === 200) {
@@ -234,7 +234,7 @@ const useAccessApi = () => {
             "Content-Type": "application/json",
             Accept: "application/json",
           },
-        }
+        },
       );
       const data = response.data;
       if (response.status === 200 || response.status === 201) {

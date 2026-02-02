@@ -8,7 +8,10 @@ import {
   AlertCircle,
   CheckCircle,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useAuth } from "../contexts/AuthContext";
+import patientService from "../services/api/patientService";
+import { toast } from "react-toastify";
 
 function ImageWithFallback({ src, alt, className }) {
   const [error, setError] = useState(false);
@@ -35,135 +38,65 @@ function ImageWithFallback({ src, alt, className }) {
   );
 }
 
-const mockAppointments = [
-  {
-    id: "1",
-    doctorName: "Dr. Sarah Johnson",
-    specialty: "Cardiologist",
-    date: "January 28, 2026",
-    time: "10:00 AM - 11:00 AM",
-    type: "in-person",
-    location: "Medical Center, Room 203",
-    status: "confirmed",
-    isPast: false,
-    reason: "Regular Checkup",
-    phone: "+1 (555) 123-4567",
-  },
-  {
-    id: "2",
-    doctorName: "Dr. Michael Chen",
-    specialty: "Pediatrician",
-    date: "January 30, 2026",
-    time: "2:30 PM - 3:30 PM",
-    type: "video",
-    status: "confirmed",
-    isPast: false,
-    reason: "Follow-up Consultation",
-    phone: "+1 (555) 234-5678",
-  },
-  {
-    id: "3",
-    doctorName: "Dr. Emily Rodriguez",
-    specialty: "Dermatologist",
-    date: "February 2, 2026",
-    time: "11:15 AM - 12:00 PM",
-    type: "in-person",
-    location: "Skin Care Clinic, 5th Floor",
-    status: "pending",
-    isPast: false,
-    reason: "Skin Consultation",
-    phone: "+1 (555) 345-6789",
-  },
-  {
-    id: "4",
-    doctorName: "Dr. James Wilson",
-    specialty: "Orthopedic Surgeon",
-    date: "February 5, 2026",
-    time: "3:45 PM - 4:30 PM",
-    type: "in-person",
-    location: "Orthopedic Center, Room 105",
-    status: "confirmed",
-    isPast: false,
-    reason: "Post-Surgery Follow-up",
-    phone: "+1 (555) 456-7890",
-  },
-  {
-    id: "5",
-    doctorName: "Dr. Alexandra Boje",
-    specialty: "Orthopedic",
-    date: "January 20, 2026",
-    time: "9:00 AM - 10:00 AM",
-    type: "in-person",
-    location: "Medical Center, Room 301",
-    status: "completed",
-    isPast: true,
-    reason: "Knee Pain Assessment",
-    phone: "+1 (555) 567-8901",
-  },
-  {
-    id: "6",
-    doctorName: "Dr. Robert Martinez",
-    specialty: "General Practitioner",
-    date: "January 15, 2026",
-    time: "1:00 PM - 2:00 PM",
-    type: "video",
-    status: "completed",
-    isPast: true,
-    reason: "Annual Physical",
-    phone: "+1 (555) 678-9012",
-  },
-  {
-    id: "7",
-    doctorName: "Dr. Lisa Anderson",
-    specialty: "Dentist",
-    date: "January 10, 2026",
-    time: "10:30 AM - 11:30 AM",
-    type: "in-person",
-    location: "Dental Clinic, 2nd Floor",
-    status: "completed",
-    isPast: true,
-    reason: "Teeth Cleaning",
-    phone: "+1 (555) 789-0123",
-  },
-  {
-    id: "8",
-    doctorName: "Dr. David Thompson",
-    specialty: "Cardiologist",
-    date: "January 5, 2026",
-    time: "4:00 PM - 5:00 PM",
-    type: "in-person",
-    location: "Heart Center, Room 402",
-    status: "cancelled",
-    isPast: true,
-    reason: "Heart Health Checkup",
-    phone: "+1 (555) 890-1234",
-  },
-];
-
 const AppointmentsPage = () => {
+  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState("upcoming");
-  const [appointments, setAppointments] = useState(mockAppointments);
+  const [appointments, setAppointments] = useState([]);
+  const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
 
-  const upcomingAppointments = appointments.filter(
-    (apt) => !apt.isPast && apt.status !== "cancelled",
-  );
-  const pastAppointments = appointments.filter((apt) => apt.isPast);
+  // Fetch appointments on component mount
+  useEffect(() => {
+    fetchAppointments();
+  }, [user]);
 
-  const handleCancelAppointment = (id) => {
-    setAppointments((prev) =>
-      prev.map((apt) =>
-        apt.id === id ? { ...apt, status: "cancelled" } : apt,
-      ),
-    );
-    setCancellingId(null);
+  const fetchAppointments = async () => {
+    if (!user?.id) return;
+
+    setLoading(true);
+    try {
+      const response = await patientService.getAppointments(user.id);
+      // Assuming response has appointments array
+      setAppointments(response.appointments || response || []);
+    } catch (error) {
+      console.error("Error fetching appointments:", error);
+      toast.error("Failed to load appointments");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleCancelAppointment = async (appointmentId, doctorId) => {
+    if (!user?.id) return;
+
+    try {
+      await patientService.cancelAppointment(user.id, doctorId, appointmentId);
+
+      // Update local state
+      setAppointments((prev) =>
+        prev.map((apt) =>
+          apt.id === appointmentId || apt._id === appointmentId
+            ? { ...apt, status: "cancelled" }
+            : apt,
+        ),
+      );
+
+      toast.success("Appointment cancelled successfully");
+      setCancellingId(null);
+    } catch (error) {
+      console.error("Error cancelling appointment:", error);
+      toast.error(
+        error.response?.data?.message || "Failed to cancel appointment",
+      );
+    }
   };
 
   const getStatusBadge = (status) => {
     const styles = {
       confirmed: "bg-green-100 text-green-700 border-green-200",
       pending: "bg-yellow-100 text-yellow-700 border-yellow-200",
+      accepted: "bg-green-100 text-green-700 border-green-200",
       completed: "bg-blue-100 text-blue-700 border-blue-200",
       cancelled: "bg-red-100 text-red-700 border-red-200",
     };
@@ -171,22 +104,50 @@ const AppointmentsPage = () => {
     const icons = {
       confirmed: <CheckCircle className="w-3.5 h-3.5" />,
       pending: <Clock className="w-3.5 h-3.5" />,
+      accepted: <CheckCircle className="w-3.5 h-3.5" />,
       completed: <CheckCircle className="w-3.5 h-3.5" />,
       cancelled: <X className="w-3.5 h-3.5" />,
     };
 
     return (
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs lg:text-sm font-medium ${styles[status]}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs lg:text-sm font-medium ${styles[status] || styles.pending}`}
       >
-        {icons[status]}
-        {status.charAt(0).toUpperCase() + status.slice(1)}
+        {icons[status] || icons.pending}
+        {status ? status.charAt(0).toUpperCase() + status.slice(1) : "Pending"}
       </span>
     );
   };
 
+  // Filter appointments
+  const now = new Date();
+  const upcomingAppointments = appointments.filter((apt) => {
+    const aptDate = new Date(apt.appointmentDate || apt.date);
+    return (
+      aptDate >= now && apt.status !== "cancelled" && apt.status !== "completed"
+    );
+  });
+
+  const pastAppointments = appointments.filter((apt) => {
+    const aptDate = new Date(apt.appointmentDate || apt.date);
+    return (
+      aptDate < now || apt.status === "completed" || apt.status === "cancelled"
+    );
+  });
+
   const displayedAppointments =
     activeTab === "upcoming" ? upcomingAppointments : pastAppointments;
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 p-4 lg:p-8 flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading appointments...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 lg:p-8">
@@ -251,7 +212,7 @@ const AppointmentsPage = () => {
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 lg:gap-4">
             {displayedAppointments.map((appointment) => (
               <div
-                key={appointment.id}
+                key={appointment.id || appointment._id}
                 className="bg-white rounded-xl lg:rounded-2xl p-4 lg:p-5 border border-gray-100 hover:border-gray-200 transition-all"
               >
                 {/* Header with Doctor Info and Status */}
@@ -260,16 +221,24 @@ const AppointmentsPage = () => {
                     <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                       <ImageWithFallback
                         src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=100&h=100&fit=crop"
-                        alt={appointment.doctorName}
+                        alt={
+                          appointment.doctorName ||
+                          appointment.doctor?.name ||
+                          "Doctor"
+                        }
                         className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="text-base lg:text-lg font-semibold text-gray-900 mb-1 truncate">
-                        {appointment.doctorName}
+                        {appointment.doctorName ||
+                          appointment.doctor?.name ||
+                          "Dr. Unknown"}
                       </h3>
                       <p className="text-xs lg:text-sm text-blue-600 mb-2">
-                        {appointment.specialty}
+                        {appointment.specialty ||
+                          appointment.doctor?.specialization ||
+                          "General"}
                       </p>
                       {getStatusBadge(appointment.status)}
                     </div>
@@ -279,13 +248,13 @@ const AppointmentsPage = () => {
                 {/* Appointment Details */}
                 <div className="space-y-2.5 mb-4">
                   {/* Reason */}
-                  {appointment.reason && (
+                  {(appointment.reason || appointment.complaint) && (
                     <div className="flex items-center gap-2.5">
                       <div className="w-5 h-5 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0">
                         <AlertCircle className="w-3 h-3 text-blue-600" />
                       </div>
                       <span className="text-xs lg:text-sm text-gray-600">
-                        {appointment.reason}
+                        {appointment.reason || appointment.complaint}
                       </span>
                     </div>
                   )}
@@ -296,7 +265,13 @@ const AppointmentsPage = () => {
                       <Calendar className="w-3 h-3 text-blue-600" />
                     </div>
                     <span className="text-xs lg:text-sm text-gray-600">
-                      {appointment.date}
+                      {new Date(
+                        appointment.appointmentDate || appointment.date,
+                      ).toLocaleDateString("en-US", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
                     </span>
                   </div>
 
@@ -306,34 +281,20 @@ const AppointmentsPage = () => {
                       <Clock className="w-3 h-3 text-blue-600" />
                     </div>
                     <span className="text-xs lg:text-sm text-gray-600">
-                      {appointment.time}
+                      {appointment.appointmentTime ||
+                        appointment.time ||
+                        "Time TBD"}
                     </span>
                   </div>
 
-                  {/* Type & Location */}
-                  <div className="flex items-center gap-2.5">
-                    <div className="w-5 h-5 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0">
-                      {appointment.type === "video" ? (
-                        <Video className="w-3 h-3 text-blue-600" />
-                      ) : (
-                        <MapPin className="w-3 h-3 text-blue-600" />
-                      )}
-                    </div>
-                    <span className="text-xs lg:text-sm text-gray-600">
-                      {appointment.type === "video"
-                        ? "Video Consultation"
-                        : appointment.location}
-                    </span>
-                  </div>
-
-                  {/* Phone */}
-                  {appointment.phone && (
+                  {/* Location */}
+                  {appointment.location && (
                     <div className="flex items-center gap-2.5">
                       <div className="w-5 h-5 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0">
-                        <Phone className="w-3 h-3 text-blue-600" />
+                        <MapPin className="w-3 h-3 text-blue-600" />
                       </div>
                       <span className="text-xs lg:text-sm text-gray-600">
-                        {appointment.phone}
+                        {appointment.location}
                       </span>
                     </div>
                   )}
@@ -350,21 +311,15 @@ const AppointmentsPage = () => {
                         View Details
                       </button>
                       <button
-                        onClick={() => setCancellingId(appointment.id)}
+                        onClick={() =>
+                          setCancellingId(appointment.id || appointment._id)
+                        }
                         className="flex-1 py-2.5 rounded-lg border border-red-200 text-sm lg:text-base font-medium text-red-600 hover:bg-red-50 transition-colors"
                       >
                         Cancel
                       </button>
                     </div>
                   )}
-
-                {activeTab === "past" && appointment.status === "completed" && (
-                  <div className="pt-3 border-t border-gray-100">
-                    <button className="w-full py-2.5 rounded-lg border border-gray-200 text-sm lg:text-base font-medium text-gray-600 hover:border-blue-600 hover:text-blue-600 transition-colors">
-                      Book Again
-                    </button>
-                  </div>
-                )}
               </div>
             ))}
           </div>
@@ -397,7 +352,17 @@ const AppointmentsPage = () => {
                     Keep Appointment
                   </button>
                   <button
-                    onClick={() => handleCancelAppointment(cancellingId)}
+                    onClick={() => {
+                      const apt = appointments.find(
+                        (a) => (a.id || a._id) === cancellingId,
+                      );
+                      if (apt) {
+                        handleCancelAppointment(
+                          apt.id || apt._id,
+                          apt.doctorId || apt.doctor?._id || apt.doctor?.id,
+                        );
+                      }
+                    }}
                     className="flex-1 py-3 rounded-xl bg-red-600 text-base font-semibold text-white hover:bg-red-700 transition-colors"
                   >
                     Yes, Cancel
@@ -435,30 +400,39 @@ const AppointmentsPage = () => {
                   <div className="w-20 h-20 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                     <ImageWithFallback
                       src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&h=150&fit=crop"
-                      alt={selectedAppointment.doctorName}
+                      alt={
+                        selectedAppointment.doctorName ||
+                        selectedAppointment.doctor?.name
+                      }
                       className="w-full h-full object-cover"
                     />
                   </div>
                   <div className="flex-1">
-                    <h4 className="text-lg lg:text-xl font-semibold text-gray-900 mb-1">
-                      {selectedAppointment.doctorName}
-                    </h4>
-                    <p className="text-sm lg:text-base text-blue-600 mb-2">
-                      {selectedAppointment.specialty}
+                    <div className="flex items-start justify-between gap-2 mb-3">
+                      <h4 className="text-lg lg:text-xl font-semibold text-gray-900">
+                        {selectedAppointment.doctorName ||
+                          selectedAppointment.doctor?.name}
+                      </h4>
+                      {getStatusBadge(selectedAppointment.status)}
+                    </div>
+                    <p className="text-sm lg:text-base text-blue-600">
+                      {selectedAppointment.specialty ||
+                        selectedAppointment.doctor?.specialization}
                     </p>
-                    {getStatusBadge(selectedAppointment.status)}
                   </div>
                 </div>
 
                 {/* Details */}
                 <div className="space-y-4 mb-6">
-                  {selectedAppointment.reason && (
+                  {(selectedAppointment.reason ||
+                    selectedAppointment.complaint) && (
                     <div>
                       <p className="text-sm lg:text-base font-semibold text-gray-500 mb-1">
                         Reason for Visit
                       </p>
                       <p className="text-base lg:text-lg text-gray-900">
-                        {selectedAppointment.reason}
+                        {selectedAppointment.reason ||
+                          selectedAppointment.complaint}
                       </p>
                     </div>
                   )}
@@ -469,7 +443,14 @@ const AppointmentsPage = () => {
                         Date
                       </p>
                       <p className="text-base lg:text-lg text-gray-900">
-                        {selectedAppointment.date}
+                        {new Date(
+                          selectedAppointment.appointmentDate ||
+                            selectedAppointment.date,
+                        ).toLocaleDateString("en-US", {
+                          year: "numeric",
+                          month: "long",
+                          day: "numeric",
+                        })}
                       </p>
                     </div>
                     <div>
@@ -477,20 +458,10 @@ const AppointmentsPage = () => {
                         Time
                       </p>
                       <p className="text-base lg:text-lg text-gray-900">
-                        {selectedAppointment.time}
+                        {selectedAppointment.appointmentTime ||
+                          selectedAppointment.time}
                       </p>
                     </div>
-                  </div>
-
-                  <div>
-                    <p className="text-sm lg:text-base font-semibold text-gray-500 mb-1">
-                      Appointment Type
-                    </p>
-                    <p className="text-base lg:text-lg text-gray-900">
-                      {selectedAppointment.type === "video"
-                        ? "Video Consultation"
-                        : "In-Person Visit"}
-                    </p>
                   </div>
 
                   {selectedAppointment.location && (
@@ -503,34 +474,22 @@ const AppointmentsPage = () => {
                       </p>
                     </div>
                   )}
-
-                  {selectedAppointment.phone && (
-                    <div>
-                      <p className="text-sm lg:text-base font-semibold text-gray-500 mb-1">
-                        Contact
-                      </p>
-                      <p className="text-base lg:text-lg text-gray-900">
-                        {selectedAppointment.phone}
-                      </p>
-                    </div>
-                  )}
                 </div>
 
                 {/* Actions */}
-                {!selectedAppointment.isPast &&
+                {activeTab === "upcoming" &&
                   selectedAppointment.status !== "cancelled" && (
                     <div className="flex items-center gap-3">
                       <button
                         onClick={() => {
-                          setCancellingId(selectedAppointment.id);
+                          setCancellingId(
+                            selectedAppointment.id || selectedAppointment._id,
+                          );
                           setSelectedAppointment(null);
                         }}
                         className="flex-1 py-3 rounded-xl border border-red-200 text-base font-medium text-red-600 hover:bg-red-50 transition-colors"
                       >
                         Cancel Appointment
-                      </button>
-                      <button className="flex-1 py-3 rounded-xl bg-blue-600 text-base font-semibold text-white hover:bg-blue-700 transition-colors">
-                        Reschedule
                       </button>
                     </div>
                   )}
@@ -542,4 +501,5 @@ const AppointmentsPage = () => {
     </div>
   );
 };
+
 export default AppointmentsPage;

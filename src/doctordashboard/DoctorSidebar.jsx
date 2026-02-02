@@ -8,6 +8,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { useState } from "react";
+import { useAuth } from "../contexts/AuthContext";
 
 const menuItems = [
   { id: "overview", icon: LayoutDashboard, label: "Overview" },
@@ -18,8 +19,13 @@ const menuItems = [
 
 export function DoctorSidebar({ activeTab, onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
+  const { logout } = useAuth();
 
   const handleNavigate = (tab) => {
+    if (tab === "home") {
+      logout();
+      return;
+    }
     onNavigate(tab);
     setIsOpen(false);
   };

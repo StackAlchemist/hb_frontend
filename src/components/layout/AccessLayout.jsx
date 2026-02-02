@@ -3,8 +3,8 @@ import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import useAccessApi from "../../services/api/useAccessApi ";
 import { loginBG, SecondaryLogo, doctor } from "../../assets/assets";
-import Buttons from "../UI/Buttons";
-import Input from "../UI/Input";
+import Buttons from "../../components/UI/Buttons";
+import Input from "../../components/UI/Input";
 
 export const MainAccess = () => {
   const { AccessButton } = Buttons;
@@ -63,7 +63,7 @@ export const MainAccess = () => {
             <AccessButton
               title={"I'm a New Doctor"}
               text={
-                "I already have an account and would like to log in to manage my appointments, and connect with patients."
+                "I want to register and join our network to manage appointments and connect with patients."
               }
             />
           </Link>
@@ -94,6 +94,7 @@ export const NewPatient = () => {
 
   const { patientData, setPatientData, patientSignup, errMessage, isLoading } =
     useAccessApi();
+
   const handleFormChange = (e) => {
     const changeUpdate = {
       ...patientData,
@@ -116,10 +117,11 @@ export const NewPatient = () => {
     setPhone(value);
     setPatientData({ ...patientData, phone: value });
   };
+
   return (
-    <div className="p-8  flex flex-col items-center justify-center w-full h-full ">
+    <div className="p-8 flex flex-col items-center justify-center w-full h-full">
       <h1 className="text-bright-blue text-xl mb-4">Create an account</h1>
-      <form action="" className="w-full h-full pt-10 flex flex-col gap-6 ">
+      <form action="" className="w-full h-full pt-10 flex flex-col gap-6">
         <div className="flex gap-6">
           <BasicInput
             label={"First Name"}
@@ -236,7 +238,9 @@ export const NewPatient = () => {
           required
         />
 
-        <p className="text-xs text-center text-red-600">{errMessage}</p>
+        {errMessage && (
+          <p className="text-xs text-center text-red-600">{errMessage}</p>
+        )}
 
         <div className="flex items-center justify-center">
           <BlueButton
@@ -255,6 +259,7 @@ export const ReturningAccount = () => {
   const { BlueButton } = Buttons;
   const [searchParams] = useSearchParams();
   const tab = searchParams.get("tab") || "access";
+
   const {
     patientData,
     setPatientData,
@@ -265,6 +270,7 @@ export const ReturningAccount = () => {
     doctorLogin,
     isLoading,
   } = useAccessApi();
+
   const handleChange = (e) => {
     const { name, value } = e.target;
 
@@ -282,11 +288,11 @@ export const ReturningAccount = () => {
   };
 
   return (
-    <div className="p-8  flex flex-col items-center justify-center w-full h-full ">
+    <div className="p-8 flex flex-col items-center justify-center w-full h-full">
       <h1 className="text-bright-blue text-xl mb-4">
         {tab === "returning patient" ? "Patient Login" : "Doctor Login"}
       </h1>
-      <form action="" className="w-full h-full pt-10 flex flex-col gap-6 ">
+      <form action="" className="w-full h-full pt-10 flex flex-col gap-6">
         <BasicInput
           label={"Email"}
           id={"email"}
@@ -305,7 +311,9 @@ export const ReturningAccount = () => {
           placeholder={"Enter your Password"}
           required
         />
-        <p className="text-xs text-center text-red-600">{errMessage}</p>
+        {errMessage && (
+          <p className="text-xs text-center text-red-600">{errMessage}</p>
+        )}
         <div className="relative flex items-center justify-center">
           <BlueButton
             onClick={tab === "returning patient" ? patientLogin : doctorLogin}
@@ -325,6 +333,7 @@ export const DoctorSignup = () => {
   const [hospitalPhone, setHospitalPhone] = useState("0");
   const { doctorData, setDoctorData, doctorSignup, errMessage, isLoading } =
     useAccessApi();
+
   const handleFormChange = (e) => {
     const changeUpdate = {
       ...doctorData,
@@ -494,7 +503,6 @@ export const DoctorSignup = () => {
             label={"Available Until"}
             id={"availableEnd"}
             name="end"
-            // name="availableTime.end"
             type={"time"}
             onChange={handleChange}
             required
@@ -535,13 +543,6 @@ export const DoctorSignup = () => {
           type={"tel"}
           placeholder={"Enter hospital phone"}
           value={hospitalPhone}
-          // onChange={(e) => {
-          //   const cleaned = e.target.value.replace(/\D/g, "");
-          //   if (cleaned.length <= 11) setHospitalPhone(cleaned);
-          //   handleChange({
-          //     target: { name: "hospital.phone", value: cleaned },
-          //   });
-          // }}
           onChange={(e) => {
             let value = e.target.value;
             if (!value.startsWith("0")) {
@@ -591,7 +592,9 @@ export const DoctorSignup = () => {
           required
         />
 
-        <p className="text-xs text-center text-red-600">{errMessage}</p>
+        {errMessage && (
+          <p className="text-xs text-center text-red-600">{errMessage}</p>
+        )}
 
         <div className="flex items-center justify-center">
           <BlueButton

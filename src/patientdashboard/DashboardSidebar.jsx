@@ -10,46 +10,56 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { useAuth } from "../contexts/AuthContext";
 
 const menuItems = [
-  { id: "dashboard", icon: Home, label: "Dashboard", path: "/dashboard" },
+  {
+    id: "dashboard",
+    icon: Home,
+    label: "Dashboard",
+    path: "/patient-dashboard",
+  },
   {
     id: "find-doctor",
     icon: Search,
     label: "Find Doctor",
-    path: "/dashboard/find-doctor",
+    path: "/patient-dashboard/find-doctor",
   },
   {
     id: "appointment",
     icon: Calendar,
     label: "Appointments",
-    path: "/dashboard/appointments",
+    path: "/patient-dashboard/appointments",
   },
   {
     id: "records",
     icon: FileText,
     label: "Records",
-    path: "/dashboard/records",
+    path: "/patient-dashboard/records",
   },
-  { id: "profile", icon: User, label: "Profile", path: "/dashboard/profile" },
+  {
+    id: "profile",
+    icon: User,
+    label: "Profile",
+    path: "/patient-dashboard/profile",
+  },
 ];
 
 export default function DashboardSidebar({ activeTab, onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
   const navigate = useNavigate();
+  const { logout } = useAuth();
 
   const handleNavigate = (tab) => {
     if (onNavigate) {
       onNavigate(tab);
     } else {
-      // Fallback navigation
       const routeMap = {
-        dashboard: "/dashboard",
-        "find-doctor": "/dashboard/find-doctor",
-        appointment: "/dashboard/appointments",
-        records: "/dashboard/records",
-        profile: "/dashboard/profile",
-        home: "/",
+        dashboard: "/patient-dashboard",
+        "find-doctor": "/patient-dashboard/find-doctor",
+        appointment: "/patient-dashboard/appointments",
+        records: "/patient-dashboard/records",
+        profile: "/patient-dashboard/profile",
       };
 
       if (routeMap[tab]) {
@@ -60,8 +70,7 @@ export default function DashboardSidebar({ activeTab, onNavigate }) {
   };
 
   const handleLogout = () => {
-    // Implement logout logic here
-    navigate("/");
+    logout();
   };
 
   return (
