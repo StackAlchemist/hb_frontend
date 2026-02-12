@@ -1,3 +1,5 @@
+/* eslint-disable no-unused-vars */
+/* eslint-disable react-hooks/exhaustive-deps */
 import {
   User,
   Mail,
@@ -9,64 +11,96 @@ import {
   Plus,
   Edit2,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useAuth } from "../contexts/AuthContext";
+import { useDataCache } from "../contexts/DataCacheContext";
+import patientService from "../services/api/patientService";
+import { toast } from "react-toastify";
 
-function ImageWithFallback({ src, alt, className }) {
-  const [error, setError] = useState(false);
+// Updated ImageWithFallback - always shows gradient with initials, never tries to load an image
+function ImageWithFallback({ alt, className }) {
+  // Generate consistent color based on the name
+  const getInitialsColor = (name) => {
+    const colors = [
+      "from-blue-500 to-blue-600",
+      "from-green-500 to-green-600",
+      "from-purple-500 to-purple-600",
+      "from-pink-500 to-pink-600",
+      "from-indigo-500 to-indigo-600",
+      "from-red-500 to-red-600",
+      "from-yellow-500 to-yellow-600",
+      "from-teal-500 to-teal-600",
+      "from-orange-500 to-orange-600",
+      "from-cyan-500 to-cyan-600",
+    ];
 
-  if (error) {
-    return (
-      <div
-        className={`${className} bg-gray-200 flex items-center justify-center`}
-      >
-        <span className="text-gray-400 text-xl font-semibold">
-          {alt.charAt(0).toUpperCase()}
-        </span>
-      </div>
+    // Generate a consistent index based on the name
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) {
+      hash = (hash << 5) - hash + name.charCodeAt(i);
+      hash |= 0;
+    }
+
+    const index = Math.abs(hash) % colors.length;
+    return colors[index];
+  };
+
+  // Get initials from name
+  const getInitials = (name) => {
+    if (!name || name === "Not set" || name === "") return "DR";
+
+    // Handle titles like "Dr.", "Prof.", etc.
+    const nameWithoutTitle = name.replace(
+      /^(Dr\.|Prof\.|Mr\.|Mrs\.|Ms\.)\s*/i,
+      "",
     );
-  }
+
+    return nameWithoutTitle
+      .split(" ")
+      .map((word) => word.charAt(0))
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  const initials = getInitials(alt);
+  const gradientColor = getInitialsColor(alt);
 
   return (
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      onError={() => setError(true)}
-    />
+    <div
+      className={`${className} bg-gradient-to-br ${gradientColor} flex items-center justify-center text-white font-semibold shadow-sm`}
+    >
+      <span className="text-lg lg:text-xl">{initials}</span>
+    </div>
   );
 }
 
-const initialProfile = {
-  name: "Audrey Smith",
-  email: "audrey.smith@example.com",
-  phone: "+1 (555) 123-4567",
-  address: "123 Main Street, New York, NY 10001",
-  dateOfBirth: "1990-05-15",
-  biodata: {
-    weight: 70.5,
-    height: 175,
-    bloodGroup: "O+",
-    allergies: ["Peanuts", "Dust"],
-    medications: [
-      {
-        name: "Paracetamol",
-        dosage: "500mg",
-        frequency: "Once daily",
-      },
-      {
-        name: "Vitamin D3",
-        dosage: "1000 IU",
-        frequency: "Once daily",
-      },
-    ],
-    medicalConditions: ["Asthma"],
-  },
-};
-
 export default function ProfilePage() {
+  const { user, updateUser } = useAuth();
+  const { getCachedData, setCachedData, invalidateCache } = useDataCache();
   const [isEditing, setIsEditing] = useState(false);
-  const [profile, setProfile] = useState(initialProfile);
-  const [editedProfile, setEditedProfile] = useState(initialProfile);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [profile, setProfile] = useState({
+    name: "",
+    email: "",
+    phone: "",
+    address: "",
+    city: "",
+    state: "",
+    age: "",
+    gender: "",
+    dateOfBirth: "",
+    biodata: {
+      weight: 0,
+      height: 0,
+      bloodGroup: "",
+      allergies: [],
+      medications: [],
+      medicalConditions: [],
+    },
+  });
+  const [editedProfile, setEditedProfile] = useState(profile);
   const [addingAllergy, setAddingAllergy] = useState(false);
   const [addingCondition, setAddingCondition] = useState(false);
   const [addingMedication, setAddingMedication] = useState(false);
@@ -78,9 +112,136 @@ export default function ProfilePage() {
     frequency: "",
   });
 
-  const handleSave = () => {
-    setProfile(editedProfile);
-    setIsEditing(false);
+  useEffect(() => {
+    if (user?.id) {
+      loadProfileData();
+    }
+  }, [user]);
+
+  const loadProfileData = async (forceRefresh = false) => {
+    setLoading(true);
+    try {
+      // Fetch biodata - backend returns { biodata: Array(6) }
+      const biodataResponse = await patientService.getBiodata(user.id, {
+        useCache: !forceRefresh,
+      });
+
+      console.log("Full biodata response:", biodataResponse);
+
+      let latestBiodataEntry = null;
+
+      // Handle the biodata array response correctly
+      if (biodataResponse && biodataResponse.biodata) {
+        const biodataArray = biodataResponse.biodata;
+
+        if (Array.isArray(biodataArray) && biodataArray.length > 0) {
+          // Sort by lastUpdated (newest first)
+          const sortedBiodata = [...biodataArray].sort(
+            (a, b) => new Date(b.lastUpdated) - new Date(a.lastUpdated),
+          );
+          latestBiodataEntry = sortedBiodata[0];
+          console.log("Latest biodata entry:", latestBiodataEntry);
+        }
+      } else if (
+        biodataResponse &&
+        !Array.isArray(biodataResponse) &&
+        !biodataResponse.biodata
+      ) {
+        // Handle case where response is the biodata object directly
+        latestBiodataEntry = biodataResponse;
+        console.log("Biodata response (direct object):", latestBiodataEntry);
+      }
+
+      // Construct profile data with proper biodata object
+      const profileData = {
+        name: user.name || "",
+        email: user.email || "",
+        phone: user.phone || "",
+        address: user.address || "",
+        city: user.city || "",
+        state: user.state || "",
+        age: user.age || "",
+        gender: user.gender || "",
+        dateOfBirth: user.dateOfBirth || "",
+        biodata: latestBiodataEntry || {
+          weight: 0,
+          height: 0,
+          bloodGroup: "",
+          allergies: [],
+          medications: [],
+          medicalConditions: [],
+        },
+      };
+
+      console.log("Profile data loaded:", profileData);
+      setProfile(profileData);
+      setEditedProfile(profileData);
+    } catch (error) {
+      console.error("Error loading profile:", error);
+      console.error("Error details:", error.response?.data);
+
+      // Initialize with user data from auth context
+      const initialProfile = {
+        name: user.name || "",
+        email: user.email || "",
+        phone: user.phone || "",
+        address: user.address || "",
+        city: user.city || "",
+        state: user.state || "",
+        age: user.age || "",
+        gender: user.gender || "",
+        dateOfBirth: user.dateOfBirth || "",
+        biodata: {
+          weight: 0,
+          height: 0,
+          bloodGroup: "",
+          allergies: [],
+          medications: [],
+          medicalConditions: [],
+        },
+      };
+      setProfile(initialProfile);
+      setEditedProfile(initialProfile);
+
+      toast.error(
+        error.response?.data?.message ||
+          "Unable to load medical information. Please try again later.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSave = async () => {
+    if (!user?.id) {
+      toast.error("User not authenticated");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      // Update biodata
+      await patientService.updateBiodata(user.id, editedProfile.biodata, {
+        invalidateCache,
+      });
+
+      // Update user context if name changed
+      if (editedProfile.name !== profile.name) {
+        updateUser({ name: editedProfile.name });
+      }
+
+      setProfile(editedProfile);
+      setIsEditing(false);
+      toast.success("Profile updated successfully!");
+
+      // Refresh profile data
+      loadProfileData(true);
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      toast.error(error.response?.data?.message || "Failed to update profile");
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleCancel = () => {
@@ -176,6 +337,17 @@ export default function ProfilePage() {
     });
   };
 
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading profile...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 lg:space-y-6">
       {/* Header */}
@@ -207,10 +379,11 @@ export default function ProfilePage() {
             </button>
             <button
               onClick={handleSave}
-              className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm lg:text-base font-medium hover:bg-blue-700 transition-colors"
+              disabled={saving}
+              className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-xl text-sm lg:text-base font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              Save Changes
+              {saving ? "Saving..." : "Save Changes"}
             </button>
           </div>
         )}
@@ -219,11 +392,11 @@ export default function ProfilePage() {
       {/* Profile Card */}
       <div className="bg-white rounded-xl lg:rounded-2xl p-5 lg:p-6 border border-gray-100">
         <div className="flex flex-col sm:flex-row items-start gap-4 lg:gap-6">
-          <div className="w-24 h-24 lg:w-32 lg:h-32 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
+          {/* Profile Avatar - Always shows gradient with initials */}
+          <div className="w-24 h-24 lg:w-32 lg:h-32 rounded-full overflow-hidden flex-shrink-0">
             <ImageWithFallback
-              src="https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=200&h=200&fit=crop"
-              alt={profile.name}
-              className="w-full h-full object-cover"
+              alt={profile.name || "User"}
+              className="w-full h-full"
             />
           </div>
           <div className="flex-1 w-full">
@@ -250,7 +423,7 @@ export default function ProfilePage() {
                   />
                 ) : (
                   <p className="text-sm lg:text-base text-gray-900">
-                    {profile.name}
+                    {profile.name || "Not set"}
                   </p>
                 )}
               </div>
@@ -260,23 +433,9 @@ export default function ProfilePage() {
                   <Mail className="w-4 h-4" />
                   Email
                 </label>
-                {isEditing ? (
-                  <input
-                    type="email"
-                    value={editedProfile.email}
-                    onChange={(e) =>
-                      setEditedProfile({
-                        ...editedProfile,
-                        email: e.target.value,
-                      })
-                    }
-                    className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm lg:text-base focus:outline-none focus:border-blue-600"
-                  />
-                ) : (
-                  <p className="text-sm lg:text-base text-gray-900">
-                    {profile.email}
-                  </p>
-                )}
+                <p className="text-sm lg:text-base text-gray-900">
+                  {profile.email}
+                </p>
               </div>
 
               <div>
@@ -298,7 +457,7 @@ export default function ProfilePage() {
                   />
                 ) : (
                   <p className="text-sm lg:text-base text-gray-900">
-                    {profile.phone}
+                    {profile.phone || "Not set"}
                   </p>
                 )}
               </div>
@@ -322,11 +481,16 @@ export default function ProfilePage() {
                   />
                 ) : (
                   <p className="text-sm lg:text-base text-gray-900">
-                    {new Date(profile.dateOfBirth).toLocaleDateString("en-US", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
+                    {profile.dateOfBirth
+                      ? new Date(profile.dateOfBirth).toLocaleDateString(
+                          "en-US",
+                          {
+                            year: "numeric",
+                            month: "long",
+                            day: "numeric",
+                          },
+                        )
+                      : "Not set"}
                   </p>
                 )}
               </div>
@@ -350,7 +514,7 @@ export default function ProfilePage() {
                   />
                 ) : (
                   <p className="text-sm lg:text-base text-gray-900">
-                    {profile.address}
+                    {profile.address || "Not set"}
                   </p>
                 )}
               </div>
@@ -389,7 +553,7 @@ export default function ProfilePage() {
               />
             ) : (
               <p className="text-base lg:text-lg font-semibold text-gray-900">
-                {profile.biodata.weight} kg
+                {profile.biodata.weight || "Not set"} kg
               </p>
             )}
           </div>
@@ -415,7 +579,7 @@ export default function ProfilePage() {
               />
             ) : (
               <p className="text-base lg:text-lg font-semibold text-gray-900">
-                {profile.biodata.height} cm
+                {profile.biodata.height || "Not set"} cm
               </p>
             )}
           </div>
@@ -438,6 +602,7 @@ export default function ProfilePage() {
                 }
                 className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm lg:text-base focus:outline-none focus:border-blue-600"
               >
+                <option value="">Select</option>
                 <option value="A+">A+</option>
                 <option value="A-">A-</option>
                 <option value="B+">B+</option>
@@ -449,7 +614,7 @@ export default function ProfilePage() {
               </select>
             ) : (
               <p className="text-base lg:text-lg font-semibold text-gray-900">
-                {profile.biodata.bloodGroup}
+                {profile.biodata.bloodGroup || "Not set"}
               </p>
             )}
           </div>

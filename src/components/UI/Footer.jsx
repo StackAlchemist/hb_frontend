@@ -8,7 +8,7 @@ import {
   Phone,
   MapPin,
 } from "lucide-react";
-
+import { SecondaryLogo } from "../../assets/assets";
 const Footer = () => {
   return (
     <footer className="bg-[#171717] text-white py-12 sm:py-14 md:py-16">
@@ -16,14 +16,7 @@ const Footer = () => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 sm:gap-10 md:gap-12 mb-8 sm:mb-10 md:mb-12">
           {/* Logo & Description */}
           <div className="sm:col-span-2 lg:col-span-1">
-            <div className="flex items-center gap-2 mb-4 sm:mb-6">
-              <div className="relative w-[160px] sm:w-[200px] md:w-[234px] h-[40px] sm:h-[50px] md:h-[60px]">
-                <p className="absolute left-0 top-0  text-[28px] sm:text-[32px] md:text-[40px] text-white leading-normal not-italic">
-                  Medicare
-                </p>
-                <div className="absolute right-0 top-[4px] sm:top-[6px] md:top-[8px] w-[32px] sm:w-[36px] md:w-[43px] h-[32px] sm:h-[36px] md:h-[43px] overflow-clip"></div>
-              </div>
-            </div>
+            <SecondaryLogo className="w-48 mb-4" />
             <p className=" text-[14px] sm:text-[15px] md:text-[16px] text-gray-400 leading-relaxed max-w-[300px]">
               Making healthcare accessible and convenient for everyone.
             </p>

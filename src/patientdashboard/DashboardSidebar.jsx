@@ -8,6 +8,7 @@ import {
   Menu,
   X,
 } from "lucide-react";
+import { Logo_Icon } from "../assets/assets";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
@@ -104,27 +105,7 @@ export default function DashboardSidebar({ activeTab, onNavigate }) {
       >
         {/* Logo */}
         <div className="mb-8 lg:mb-8">
-          <div className="w-12 h-12 bg-blue-600 rounded-full flex items-center justify-center">
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              viewBox="0 0 32 37"
-              aria-hidden="true"
-            >
-              <path
-                fillRule="evenodd"
-                clipRule="evenodd"
-                d="M16 0C7.163 0 0 7.163 0 16c0 8.837 7.163 16 16 16s16-7.163 16-16c0-8.837-7.163-16-16-16zm0 29c-7.18 0-13-5.82-13-13S8.82 3 16 3s13 5.82 13 13-5.82 13-13 13z"
-                fill="white"
-              />
-              <path
-                fillRule="evenodd"
-                clipRule="evenodd"
-                d="M16 8c-4.411 0-8 3.589-8 8s3.589 8 8 8 8-3.589 8-8-3.589-8-8-8zm0 13c-2.757 0-5-2.243-5-5s2.243-5 5-5 5 2.243 5 5-2.243 5-5 5z"
-                fill="white"
-              />
-            </svg>
-          </div>
+          <Logo_Icon />
         </div>
 
         {/* Menu Items */}

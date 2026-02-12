@@ -1,6 +1,9 @@
-/* eslint-disable no-unused-vars */
 import { X, ChevronLeft, ChevronRight, Paperclip, Send } from "lucide-react";
 import { useState } from "react";
+import { useAuth } from "../contexts/AuthContext";
+import { useDataCache } from "../contexts/DataCacheContext";
+import patientService from "../services/api/patientService";
+import { toast } from "react-toastify";
 
 const daysOfWeek = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const months = [
@@ -33,17 +36,18 @@ const timeSlots = [
 
 export default function BookingPanel({
   doctorName = "Dr. Sarah Johnson",
+  doctorId,
   onClose = () => {},
+  onBookingComplete = () => {},
 }) {
-  const [currentMonth, setCurrentMonth] = useState(5); // June (0-indexed)
-  const [currentYear, setCurrentYear] = useState(2025);
-  const [selectedDate, setSelectedDate] = useState(4);
+  const { user } = useAuth();
+  const { invalidateCache } = useDataCache();
+  const [currentMonth, setCurrentMonth] = useState(new Date().getMonth());
+  const [currentYear, setCurrentYear] = useState(new Date().getFullYear());
+  const [selectedDate, setSelectedDate] = useState(new Date().getDate());
   const [selectedTime, setSelectedTime] = useState("");
-  const [concerns, setConcerns] = useState({
-    main: "Red, itchy skin for a week, Worse after sun",
-    burning: true,
-    sensitivity: true,
-  });
+  const [complaint, setComplaint] = useState("");
+  const [isBooking, setIsBooking] = useState(false);
 
   const getDaysInMonth = (month, year) => {
     return new Date(year, month + 1, 0).getDate();
@@ -89,6 +93,84 @@ export default function BookingPanel({
     }
   };
 
+  const handleBookAppointment = async () => {
+    // Validation
+    if (!selectedTime) {
+      toast.error("Please select a time slot");
+      return;
+    }
+
+    if (!complaint.trim()) {
+      toast.error("Please describe your concerns");
+      return;
+    }
+
+    if (!user?.id) {
+      toast.error("Please login to book an appointment");
+      return;
+    }
+
+    if (!doctorId) {
+      toast.error("Doctor information is missing");
+      return;
+    }
+
+    setIsBooking(true);
+
+    try {
+      // Format the date as YYYY-MM-DD
+      const appointmentDate = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(selectedDate).padStart(2, "0")}`;
+
+      // Convert time from "HH:MM AM/PM" to "HH:MM" (24-hour format)
+      const time24 = convertTo24Hour(selectedTime);
+
+      const appointmentData = {
+        doctorId: doctorId,
+        userId: user.id,
+        complaint: complaint.trim(),
+        appointmentDate: appointmentDate,
+        appointmentTime: time24,
+      };
+
+      await patientService.bookAppointment(appointmentData, {
+        invalidateCache,
+      });
+
+      toast.success("Appointment request sent successfully!");
+
+      // Call completion callback
+      onBookingComplete();
+
+      // Close panel
+      onClose();
+    } catch (error) {
+      console.error("Error booking appointment:", error);
+      const errorMsg =
+        error.response?.data?.message ||
+        error.message ||
+        "Failed to book appointment";
+      toast.error(errorMsg);
+    } finally {
+      setIsBooking(false);
+    }
+  };
+
+  // Helper function to convert 12-hour time to 24-hour format
+  const convertTo24Hour = (time12h) => {
+    const [time, modifier] = time12h.split(" ");
+    let [hours, minutes] = time.split(":");
+
+    if (hours === "12") {
+      hours = "00";
+    }
+
+    if (modifier === "PM") {
+      hours = parseInt(hours, 10) + 12;
+    }
+
+    return `${String(hours).padStart(2, "0")}:${minutes}`;
+  };
+
   const calendarDays = generateCalendarDays();
   const selectedDateName = new Date(
     currentYear,
@@ -102,11 +184,11 @@ export default function BookingPanel({
   });
 
   return (
-    <div className="w-full bg-white rounded-t-3xl lg:rounded-2xl border-t lg:border border-gray-100 p-5 lg:p-6 flex-shrink-0 h-fit lg:w-[340px] xl:w-[380px]">
+    <div className="w-full bg-white rounded-t-3xl lg:rounded-2xl border-t lg:border border-gray-100 p-5 lg:p-6 flex-shrink-0 h-fit lg:w-[340px] xl:w-[380px] lg:sticky lg:top-0 lg:max-h-screen lg:overflow-y-auto lg:scrollbar-hide">
       {/* Header */}
       <div className="flex items-center justify-between mb-5 lg:mb-6">
         <h3 className="font-['Poppins:SemiBold',sans-serif] text-[18px] lg:text-[20px] text-[#171717]">
-          Booking Appointment
+          Book Appointment
         </h3>
         <button
           onClick={onClose}
@@ -114,6 +196,12 @@ export default function BookingPanel({
         >
           <X className="w-5 h-5 text-gray-400" />
         </button>
+      </div>
+
+      {/* Doctor Name */}
+      <div className="mb-4 pb-4 border-b border-gray-100">
+        <p className="text-sm text-gray-500 mb-1">Booking with</p>
+        <p className="font-semibold text-base text-gray-900">{doctorName}</p>
       </div>
 
       {/* Calendar */}
@@ -153,22 +241,35 @@ export default function BookingPanel({
 
         {/* Calendar Grid */}
         <div className="grid grid-cols-7 gap-1.5">
-          {calendarDays.map((day, index) => (
-            <button
-              key={index}
-              onClick={() => day && setSelectedDate(day)}
-              disabled={!day}
-              className={`aspect-square rounded-lg font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] transition-all ${
-                day === selectedDate
-                  ? "bg-[#0362f2] text-white"
-                  : day
-                    ? "text-gray-700 hover:bg-gray-100"
-                    : "text-transparent cursor-default"
-              }`}
-            >
-              {day || ""}
-            </button>
-          ))}
+          {calendarDays.map((day, index) => {
+            const isPast =
+              day &&
+              (currentYear < new Date().getFullYear() ||
+                (currentYear === new Date().getFullYear() &&
+                  currentMonth < new Date().getMonth()) ||
+                (currentYear === new Date().getFullYear() &&
+                  currentMonth === new Date().getMonth() &&
+                  day < new Date().getDate()));
+
+            return (
+              <button
+                key={index}
+                onClick={() => day && !isPast && setSelectedDate(day)}
+                disabled={!day || isPast}
+                className={`aspect-square rounded-lg font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] transition-all ${
+                  day === selectedDate
+                    ? "bg-[#0362f2] text-white"
+                    : day && !isPast
+                      ? "text-gray-700 hover:bg-gray-100"
+                      : isPast
+                        ? "text-gray-300 cursor-not-allowed"
+                        : "text-transparent cursor-default"
+                }`}
+              >
+                {day || ""}
+              </button>
+            );
+          })}
         </div>
       </div>
 
@@ -204,67 +305,40 @@ export default function BookingPanel({
       {/* Patient Concerns */}
       <div className="mb-5">
         <h4 className="font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] text-[#171717] mb-3">
-          Patient Concerns
+          Describe Your Concerns
         </h4>
 
         <div className="bg-gray-50 rounded-xl p-3 mb-3">
           <textarea
-            value={concerns.main}
-            onChange={(e) => setConcerns({ ...concerns, main: e.target.value })}
+            value={complaint}
+            onChange={(e) => setComplaint(e.target.value)}
             className="w-full bg-transparent font-['Poppins:Regular',sans-serif] text-[13px] text-gray-700 resize-none focus:outline-none"
             rows={3}
-            placeholder="Describe your concerns..."
+            placeholder="Describe your symptoms or reason for visit..."
           />
-        </div>
-
-        {/* Checkboxes */}
-        <div className="space-y-2.5 mb-3">
-          <label className="flex items-center gap-2.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={concerns.burning}
-              onChange={(e) =>
-                setConcerns({ ...concerns, burning: e.target.checked })
-              }
-              className="w-4 h-4 rounded border-gray-300 text-[#0362f2] focus:ring-[#0362f2]"
-            />
-            <span className="font-['Poppins:Regular',sans-serif] text-[13px] text-gray-700">
-              Mild burning
-            </span>
-          </label>
-          <label className="flex items-center gap-2.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={concerns.sensitivity}
-              onChange={(e) =>
-                setConcerns({ ...concerns, sensitivity: e.target.checked })
-              }
-              className="w-4 h-4 rounded border-gray-300 text-[#0362f2] focus:ring-[#0362f2]"
-            />
-            <span className="font-['Poppins:Regular',sans-serif] text-[13px] text-gray-700">
-              Skin sensitivity
-            </span>
-          </label>
-        </div>
-
-        {/* Attachments */}
-        <div className="flex items-center gap-2">
-          <button className="w-9 h-9 rounded-lg border border-gray-200 flex items-center justify-center hover:border-[#0362f2] transition-colors">
-            <Paperclip className="w-4 h-4 text-gray-400" />
-          </button>
-          {/* <div className="w-11 h-11 rounded-lg bg-gray-100 overflow-hidden">
-            <img src={imgBooking} alt="Attachment" className="w-full h-full object-cover" />
-          </div> */}
-          <button className="ml-auto w-9 h-9 rounded-lg hover:bg-gray-100 flex items-center justify-center transition-colors">
-            <Send className="w-4 h-4 text-[#0362f2]" />
-          </button>
         </div>
       </div>
 
       {/* Submit Button */}
-      <button className="w-full bg-[#0362f2] text-white py-3 lg:py-3.5 rounded-xl font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-[#0352d2] transition-colors">
-        Confirm Booking
+      <button
+        onClick={handleBookAppointment}
+        disabled={isBooking || !selectedTime || !complaint.trim()}
+        className="w-full bg-[#0362f2] text-white py-3 lg:py-3.5 rounded-xl font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-[#0352d2] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+      >
+        {isBooking ? (
+          <span className="flex items-center justify-center gap-2">
+            <span className="loader"></span>
+            Booking...
+          </span>
+        ) : (
+          "Confirm Booking"
+        )}
       </button>
+
+      {/* Info Note */}
+      <p className="text-xs text-gray-500 text-center mt-3">
+        Your appointment request will be sent to the doctor for approval
+      </p>
     </div>
   );
 }

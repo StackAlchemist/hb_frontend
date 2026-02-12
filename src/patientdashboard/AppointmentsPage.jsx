@@ -1,3 +1,5 @@
+/* eslint-disable no-unused-vars */
+/* eslint-disable react-hooks/exhaustive-deps */
 import {
   Calendar,
   Clock,
@@ -10,80 +12,172 @@ import {
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
+import { useDataCache } from "../contexts/DataCacheContext";
 import patientService from "../services/api/patientService";
 import { toast } from "react-toastify";
 
 function ImageWithFallback({ src, alt, className }) {
-  const [error, setError] = useState(false);
+  // Generate consistent color based on the name
+  const getInitialsColor = (name) => {
+    const colors = [
+      "from-blue-500 to-blue-600",
+      "from-green-500 to-green-600",
+      "from-purple-500 to-purple-600",
+      "from-pink-500 to-pink-600",
+      "from-indigo-500 to-indigo-600",
+      "from-red-500 to-red-600",
+      "from-yellow-500 to-yellow-600",
+      "from-teal-500 to-teal-600",
+      "from-orange-500 to-orange-600",
+      "from-cyan-500 to-cyan-600",
+    ];
 
-  if (error) {
-    return (
-      <div
-        className={`${className} bg-gray-200 flex items-center justify-center`}
-      >
-        <span className="text-gray-400 text-xl font-semibold">
-          {alt.charAt(0).toUpperCase()}
-        </span>
-      </div>
+    // Generate a consistent index based on the name
+    let hash = 0;
+    for (let i = 0; i < name.length; i++) {
+      hash = (hash << 5) - hash + name.charCodeAt(i);
+      hash |= 0; // Convert to 32-bit integer
+    }
+
+    const index = Math.abs(hash) % colors.length;
+    return colors[index];
+  };
+
+  // Get initials from name
+  const getInitials = (name) => {
+    if (!name || name === "Dr. Unknown") return "DR";
+
+    // Handle titles like "Dr.", "Prof.", etc.
+    const nameWithoutTitle = name.replace(
+      /^(Dr\.|Prof\.|Mr\.|Mrs\.|Ms\.)\s*/i,
+      "",
     );
-  }
+
+    return nameWithoutTitle
+      .split(" ")
+      .map((word) => word.charAt(0))
+      .join("")
+      .toUpperCase()
+      .slice(0, 2);
+  };
+
+  const initials = getInitials(alt);
+  const gradientColor = getInitialsColor(alt);
 
   return (
-    <img
-      src={src}
-      alt={alt}
-      className={className}
-      onError={() => setError(true)}
-    />
+    <div
+      className={`${className} bg-gradient-to-br ${gradientColor} flex items-center justify-center text-white font-semibold shadow-sm`}
+    >
+      <span className="text-lg lg:text-xl">{initials}</span>
+    </div>
   );
 }
 
+// Helper function to normalize appointment data from API
+const normalizeAppointment = (apt) => {
+  return {
+    // Keep original fields
+    ...apt,
+    // Normalized fields
+    id: apt._id || apt.id,
+    _id: apt._id || apt.id,
+    status: apt.appointmentStatus || apt.status || "pending",
+    appointmentStatus: apt.appointmentStatus || apt.status,
+    date: apt.appointmentDate || apt.date,
+    appointmentDate: apt.appointmentDate || apt.date,
+    time: apt.appointmentTime || apt.time,
+    appointmentTime: apt.appointmentTime || apt.time,
+    doctorName: apt.doctorName || apt.doctor?.name || "Dr. Unknown",
+    doctorId: apt.doctorId || apt.doctor?._id || apt.doctor?.id,
+    specialty: apt.specialty || apt.doctor?.specialization || "General",
+    reason: apt.reason || apt.complaint || "",
+    complaint: apt.complaint || apt.reason,
+  };
+};
+
 const AppointmentsPage = () => {
   const { user } = useAuth();
+  const { getCachedData, setCachedData, invalidateCache } = useDataCache();
   const [activeTab, setActiveTab] = useState("upcoming");
-  const [appointments, setAppointments] = useState([]);
+  const [rawAppointments, setRawAppointments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [cancellingId, setCancellingId] = useState(null);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
+
+  // Normalize appointments whenever raw data changes
+  const appointments = rawAppointments.map(normalizeAppointment);
 
   // Fetch appointments on component mount
   useEffect(() => {
     fetchAppointments();
   }, [user]);
 
-  const fetchAppointments = async () => {
+  const fetchAppointments = async (forceRefresh = false) => {
     if (!user?.id) return;
 
     setLoading(true);
     try {
-      const response = await patientService.getAppointments(user.id);
-      // Assuming response has appointments array
-      setAppointments(response.appointments || response || []);
+      const response = await patientService.getAppointments(user.id, {
+        useCache: !forceRefresh,
+        getCachedData,
+        setCachedData,
+      });
+
+      // Handle response - check both success flag and direct appointments array
+      if (response.success) {
+        setRawAppointments(response.appointments || []);
+      } else if (response.appointments) {
+        // Handle case where response is { appointments: [...] }
+        setRawAppointments(response.appointments);
+      } else if (Array.isArray(response)) {
+        // Handle case where response is directly an array
+        setRawAppointments(response);
+      } else {
+        setRawAppointments([]);
+      }
     } catch (error) {
       console.error("Error fetching appointments:", error);
-      toast.error("Failed to load appointments");
+      // Only show error for real failures, not empty lists
+      if (error.response?.status !== 404) {
+        toast.error("Unable to load appointments");
+      }
+      setRawAppointments([]);
     } finally {
       setLoading(false);
     }
   };
 
   const handleCancelAppointment = async (appointmentId, doctorId) => {
-    if (!user?.id) return;
+    if (!user?.id || !appointmentId || !doctorId) {
+      toast.error("Missing appointment information");
+      return;
+    }
 
     try {
-      await patientService.cancelAppointment(user.id, doctorId, appointmentId);
+      await patientService.cancelAppointment(user.id, doctorId, appointmentId, {
+        invalidateCache,
+      });
 
       // Update local state
-      setAppointments((prev) =>
-        prev.map((apt) =>
-          apt.id === appointmentId || apt._id === appointmentId
-            ? { ...apt, status: "cancelled" }
-            : apt,
-        ),
+      setRawAppointments((prev) =>
+        prev.map((apt) => {
+          const aptId = apt._id || apt.id;
+          if (aptId === appointmentId) {
+            return {
+              ...apt,
+              appointmentStatus: "cancelled",
+              status: "cancelled",
+            };
+          }
+          return apt;
+        }),
       );
 
       toast.success("Appointment cancelled successfully");
       setCancellingId(null);
+
+      // Refresh appointments to get latest data
+      setTimeout(() => fetchAppointments(true), 500);
     } catch (error) {
       console.error("Error cancelling appointment:", error);
       toast.error(
@@ -93,6 +187,9 @@ const AppointmentsPage = () => {
   };
 
   const getStatusBadge = (status) => {
+    // Normalize status to lowercase
+    const normalizedStatus = status?.toLowerCase() || "pending";
+
     const styles = {
       confirmed: "bg-green-100 text-green-700 border-green-200",
       pending: "bg-yellow-100 text-yellow-700 border-yellow-200",
@@ -109,12 +206,25 @@ const AppointmentsPage = () => {
       cancelled: <X className="w-3.5 h-3.5" />,
     };
 
+    const displayStatus = {
+      confirmed: "Confirmed",
+      pending: "Pending",
+      accepted: "Confirmed",
+      completed: "Completed",
+      cancelled: "Cancelled",
+    };
+
     return (
       <span
-        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs lg:text-sm font-medium ${styles[status] || styles.pending}`}
+        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-xs lg:text-sm font-medium ${
+          styles[normalizedStatus] || styles.pending
+        }`}
       >
-        {icons[status] || icons.pending}
-        {status ? status.charAt(0).toUpperCase() + status.slice(1) : "Pending"}
+        {icons[normalizedStatus] || icons.pending}
+        {displayStatus[normalizedStatus] ||
+          (status
+            ? status.charAt(0).toUpperCase() + status.slice(1)
+            : "Pending")}
       </span>
     );
   };
@@ -122,14 +232,14 @@ const AppointmentsPage = () => {
   // Filter appointments
   const now = new Date();
   const upcomingAppointments = appointments.filter((apt) => {
-    const aptDate = new Date(apt.appointmentDate || apt.date);
+    const aptDate = new Date(apt.date || apt.appointmentDate);
     return (
       aptDate >= now && apt.status !== "cancelled" && apt.status !== "completed"
     );
   });
 
   const pastAppointments = appointments.filter((apt) => {
-    const aptDate = new Date(apt.appointmentDate || apt.date);
+    const aptDate = new Date(apt.date || apt.appointmentDate);
     return (
       aptDate < now || apt.status === "completed" || apt.status === "cancelled"
     );
@@ -162,12 +272,34 @@ const AppointmentsPage = () => {
               View and manage all your appointments
             </p>
           </div>
-          <div className="flex items-center gap-2 text-gray-500">
-            <Calendar className="w-4 h-4" />
-            <span className="text-sm sm:text-base">
-              {displayedAppointments.length}{" "}
-              {activeTab === "upcoming" ? "Upcoming" : "Past"}
-            </span>
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-gray-500">
+              <Calendar className="w-4 h-4" />
+              <span className="text-sm sm:text-base">
+                {displayedAppointments.length}{" "}
+                {activeTab === "upcoming" ? "Upcoming" : "Past"}
+              </span>
+            </div>
+            <button
+              onClick={() => fetchAppointments(true)}
+              className="p-2 hover:bg-gray-100 rounded-md transition-colors"
+              title="Refresh appointments"
+              disabled={loading}
+            >
+              <svg
+                className={`w-4 h-4 ${loading ? "animate-spin" : ""}`}
+                fill="none"
+                stroke="currentColor"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={2}
+                  d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
+                />
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -221,24 +353,16 @@ const AppointmentsPage = () => {
                     <div className="w-14 h-14 lg:w-16 lg:h-16 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                       <ImageWithFallback
                         src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=100&h=100&fit=crop"
-                        alt={
-                          appointment.doctorName ||
-                          appointment.doctor?.name ||
-                          "Doctor"
-                        }
+                        alt={appointment.doctorName}
                         className="w-full h-full object-cover"
                       />
                     </div>
                     <div className="flex-1 min-w-0">
                       <h3 className="text-base lg:text-lg font-semibold text-gray-900 mb-1 truncate">
-                        {appointment.doctorName ||
-                          appointment.doctor?.name ||
-                          "Dr. Unknown"}
+                        {appointment.doctorName}
                       </h3>
                       <p className="text-xs lg:text-sm text-blue-600 mb-2">
-                        {appointment.specialty ||
-                          appointment.doctor?.specialization ||
-                          "General"}
+                        {appointment.specialty}
                       </p>
                       {getStatusBadge(appointment.status)}
                     </div>
@@ -248,13 +372,13 @@ const AppointmentsPage = () => {
                 {/* Appointment Details */}
                 <div className="space-y-2.5 mb-4">
                   {/* Reason */}
-                  {(appointment.reason || appointment.complaint) && (
+                  {appointment.reason && (
                     <div className="flex items-center gap-2.5">
                       <div className="w-5 h-5 rounded-full bg-blue-50 flex items-center justify-center flex-shrink-0">
                         <AlertCircle className="w-3 h-3 text-blue-600" />
                       </div>
-                      <span className="text-xs lg:text-sm text-gray-600">
-                        {appointment.reason || appointment.complaint}
+                      <span className="text-xs lg:text-sm text-gray-600 line-clamp-2">
+                        {appointment.reason}
                       </span>
                     </div>
                   )}
@@ -265,9 +389,7 @@ const AppointmentsPage = () => {
                       <Calendar className="w-3 h-3 text-blue-600" />
                     </div>
                     <span className="text-xs lg:text-sm text-gray-600">
-                      {new Date(
-                        appointment.appointmentDate || appointment.date,
-                      ).toLocaleDateString("en-US", {
+                      {new Date(appointment.date).toLocaleDateString("en-US", {
                         year: "numeric",
                         month: "long",
                         day: "numeric",
@@ -281,9 +403,7 @@ const AppointmentsPage = () => {
                       <Clock className="w-3 h-3 text-blue-600" />
                     </div>
                     <span className="text-xs lg:text-sm text-gray-600">
-                      {appointment.appointmentTime ||
-                        appointment.time ||
-                        "Time TBD"}
+                      {appointment.time || "Time TBD"}
                     </span>
                   </div>
 
@@ -359,7 +479,7 @@ const AppointmentsPage = () => {
                       if (apt) {
                         handleCancelAppointment(
                           apt.id || apt._id,
-                          apt.doctorId || apt.doctor?._id || apt.doctor?.id,
+                          apt.doctorId,
                         );
                       }
                     }}
@@ -400,39 +520,32 @@ const AppointmentsPage = () => {
                   <div className="w-20 h-20 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                     <ImageWithFallback
                       src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&h=150&fit=crop"
-                      alt={
-                        selectedAppointment.doctorName ||
-                        selectedAppointment.doctor?.name
-                      }
+                      alt={selectedAppointment.doctorName}
                       className="w-full h-full object-cover"
                     />
                   </div>
                   <div className="flex-1">
                     <div className="flex items-start justify-between gap-2 mb-3">
                       <h4 className="text-lg lg:text-xl font-semibold text-gray-900">
-                        {selectedAppointment.doctorName ||
-                          selectedAppointment.doctor?.name}
+                        {selectedAppointment.doctorName}
                       </h4>
                       {getStatusBadge(selectedAppointment.status)}
                     </div>
                     <p className="text-sm lg:text-base text-blue-600">
-                      {selectedAppointment.specialty ||
-                        selectedAppointment.doctor?.specialization}
+                      {selectedAppointment.specialty}
                     </p>
                   </div>
                 </div>
 
                 {/* Details */}
                 <div className="space-y-4 mb-6">
-                  {(selectedAppointment.reason ||
-                    selectedAppointment.complaint) && (
+                  {selectedAppointment.reason && (
                     <div>
                       <p className="text-sm lg:text-base font-semibold text-gray-500 mb-1">
                         Reason for Visit
                       </p>
                       <p className="text-base lg:text-lg text-gray-900">
-                        {selectedAppointment.reason ||
-                          selectedAppointment.complaint}
+                        {selectedAppointment.reason}
                       </p>
                     </div>
                   )}
@@ -443,14 +556,14 @@ const AppointmentsPage = () => {
                         Date
                       </p>
                       <p className="text-base lg:text-lg text-gray-900">
-                        {new Date(
-                          selectedAppointment.appointmentDate ||
-                            selectedAppointment.date,
-                        ).toLocaleDateString("en-US", {
-                          year: "numeric",
-                          month: "long",
-                          day: "numeric",
-                        })}
+                        {new Date(selectedAppointment.date).toLocaleDateString(
+                          "en-US",
+                          {
+                            year: "numeric",
+                            month: "long",
+                            day: "numeric",
+                          },
+                        )}
                       </p>
                     </div>
                     <div>
@@ -458,8 +571,7 @@ const AppointmentsPage = () => {
                         Time
                       </p>
                       <p className="text-base lg:text-lg text-gray-900">
-                        {selectedAppointment.appointmentTime ||
-                          selectedAppointment.time}
+                        {selectedAppointment.time || "Time TBD"}
                       </p>
                     </div>
                   </div>

@@ -12,26 +12,50 @@ const Navbar = () => {
     setIsMenuOpen(!isMenuOpen);
   };
 
+  const scrollToSection = (sectionId) => {
+    const element = document.getElementById(sectionId);
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth", block: "start" });
+      setIsMenuOpen(false);
+    }
+  };
+
   return (
     <div className="px-4 sm:px-6 lg:px-10 py-4">
       <div className="flex justify-between items-center">
         {/* Logo */}
         <nav>
-          <div>
-            <Logo className="w-60 " />
-          </div>
+          <Link to="/">
+            <Logo className="w-60 cursor-pointer" />
+          </Link>
         </nav>
 
         {/* Desktop Navigation */}
         <div className="hidden md:flex justify-center items-center gap-6">
-          <Link className="hover:text-blue-600 transition-colors">Home</Link>
-          <Link className="hover:text-blue-600 transition-colors">
+          <button
+            onClick={() => scrollToSection("home")}
+            className="hover:text-blue-600 transition-colors cursor-pointer"
+          >
+            Home
+          </button>
+          <button
+            onClick={() => scrollToSection("services")}
+            className="hover:text-blue-600 transition-colors cursor-pointer"
+          >
             Services
-          </Link>
-          <Link className="hover:text-blue-600 transition-colors">Doctors</Link>
-          <Link className="hover:text-blue-600 transition-colors">
+          </button>
+          <button
+            onClick={() => scrollToSection("doctors")}
+            className="hover:text-blue-600 transition-colors cursor-pointer"
+          >
+            Doctors
+          </button>
+          <button
+            onClick={() => scrollToSection("how-it-works")}
+            className="hover:text-blue-600 transition-colors cursor-pointer"
+          >
             How it works
-          </Link>
+          </button>
         </div>
 
         {/* Desktop CTA Button */}
@@ -55,30 +79,30 @@ const Navbar = () => {
       {isMenuOpen && (
         <div className="md:hidden mt-4 pb-4 border-t pt-4">
           <div className="flex flex-col gap-4">
-            <Link
-              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors"
-              onClick={toggleMenu}
+            <button
+              onClick={() => scrollToSection("home")}
+              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors text-left"
             >
               Home
-            </Link>
-            <Link
-              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors"
-              onClick={toggleMenu}
+            </button>
+            <button
+              onClick={() => scrollToSection("services")}
+              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors text-left"
             >
               Services
-            </Link>
-            <Link
-              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors"
-              onClick={toggleMenu}
+            </button>
+            <button
+              onClick={() => scrollToSection("doctors")}
+              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors text-left"
             >
               Doctors
-            </Link>
-            <Link
-              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors"
-              onClick={toggleMenu}
+            </button>
+            <button
+              onClick={() => scrollToSection("how-it-works")}
+              className="py-2 px-4 hover:bg-gray-100 rounded-lg transition-colors text-left"
             >
               How it works
-            </Link>
+            </button>
             <Link to={"/access"} onClick={toggleMenu}>
               <BlueButton text={"Book a meeting"} />
             </Link>

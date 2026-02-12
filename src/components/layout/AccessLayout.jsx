@@ -1,7 +1,7 @@
 /* eslint-disable no-unused-vars */
 import React, { useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import useAccessApi from "../../services/api/useAccessApi ";
+import useAccessApi from "../../services/api/useAccessApi";
 import { loginBG, SecondaryLogo, doctor } from "../../assets/assets";
 import Buttons from "../../components/UI/Buttons";
 import Input from "../../components/UI/Input";

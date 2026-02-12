@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { toast } from "react-toastify";
-import patientService from "../services/api/patientService";
-import doctorService from "../services/api/doctorService";
-import { useAuth } from "../contexts/AuthContext";
+import patientService from "./patientService";
+import doctorService from "./doctorService";
+import { useAuth } from "../../contexts/AuthContext";
 
 const useAccessApi = () => {
   const { login } = useAuth();
@@ -55,7 +55,7 @@ const useAccessApi = () => {
     try {
       const data = await patientService.login(
         patientData.email,
-        patientData.password
+        patientData.password,
       );
 
       // Use auth context login
@@ -116,7 +116,7 @@ const useAccessApi = () => {
     try {
       const data = await doctorService.login(
         doctorData.email,
-        doctorData.password
+        doctorData.password,
       );
 
       // Use auth context login

@@ -8,6 +8,7 @@ import buttonIcon from "./buttonIcon.svg";
 import Notification from "./notification.svg?react";
 import Search from "./search.svg?react";
 import Mail from "./mail.svg?react";
+import Logo_Icon from "./logo_icon.svg?react";
 
 export {
   hero_img,
@@ -20,4 +21,5 @@ export {
   Notification,
   Search,
   Mail,
+  Logo_Icon,
 };

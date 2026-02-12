@@ -8,7 +8,10 @@ import {
   AlertCircle,
   User,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useAuth } from "../contexts/AuthContext";
+import doctorService from "../services/api/doctorService";
+import { toast } from "react-toastify";
 
 const ImageWithFallback = ({ src, alt, className }) => {
   const [error, setError] = useState(false);
@@ -35,64 +38,104 @@ const ImageWithFallback = ({ src, alt, className }) => {
   );
 };
 
-const mockPendingRequests = [
-  {
-    id: "1",
-    patientName: "Sarah Johnson",
-    age: 45,
-    gender: "Female",
-    date: "January 28, 2026",
-    time: "10:00 AM - 11:00 AM",
-    location: "Medical Center, Room 203",
-    reason: "Regular Checkup",
-    phone: "+1 (555) 123-4567",
-    symptoms:
-      "Experiencing occasional headaches and fatigue. Would like a general health assessment.",
-    medicalHistory: ["Hypertension", "Seasonal Allergies"],
-  },
-  {
-    id: "2",
-    patientName: "Michael Chen",
-    age: 32,
-    gender: "Male",
-    date: "January 28, 2026",
-    time: "2:30 PM - 3:30 PM",
-    location: "Medical Center, Room 105",
-    reason: "Follow-up Consultation",
-    phone: "+1 (555) 234-5678",
-    symptoms:
-      "Follow-up for previous consultation regarding back pain. Pain has reduced but still present.",
-    medicalHistory: ["Lower Back Pain"],
-  },
-  {
-    id: "3",
-    patientName: "Lisa Anderson",
-    age: 38,
-    gender: "Female",
-    date: "January 30, 2026",
-    time: "9:00 AM - 10:00 AM",
-    location: "Medical Center, Room 203",
-    reason: "Annual Physical",
-    phone: "+1 (555) 567-8901",
-    symptoms:
-      "Annual physical examination. No specific concerns, just routine checkup.",
-    medicalHistory: ["No significant medical history"],
-  },
-];
-
 export function PendingRequestsPage() {
-  const [requests, setRequests] = useState(mockPendingRequests);
+  const { user } = useAuth();
+  const [requests, setRequests] = useState([]);
   const [selectedRequest, setSelectedRequest] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [processingId, setProcessingId] = useState(null);
 
-  const handleAccept = (id) => {
-    setRequests(requests.filter((req) => req.id !== id));
-    setSelectedRequest(null);
+  useEffect(() => {
+    if (user?.id) {
+      fetchPendingRequests();
+    }
+  }, [user]);
+
+  const fetchPendingRequests = async () => {
+    setLoading(true);
+    try {
+      const response = await doctorService.getAppointments(user.id);
+      const appointments = response.appointments || response || [];
+
+      // Filter only pending appointments
+      const pending = appointments.filter((apt) => apt.status === "pending");
+      setRequests(pending);
+    } catch (error) {
+      console.error("Error fetching requests:", error);
+      toast.error("Failed to load pending requests");
+    } finally {
+      setLoading(false);
+    }
   };
 
-  const handleDecline = (id) => {
-    setRequests(requests.filter((req) => req.id !== id));
-    setSelectedRequest(null);
+  const handleAccept = async (appointmentId) => {
+    setProcessingId(appointmentId);
+    try {
+      await doctorService.acceptAppointment(user.id, appointmentId);
+
+      // Remove from pending list
+      setRequests((prev) =>
+        prev.filter((req) => (req.id || req._id) !== appointmentId),
+      );
+
+      // Close modal if open
+      if (
+        selectedRequest &&
+        (selectedRequest.id || selectedRequest._id) === appointmentId
+      ) {
+        setSelectedRequest(null);
+      }
+
+      toast.success("Appointment accepted successfully!");
+    } catch (error) {
+      console.error("Error accepting appointment:", error);
+      const message =
+        error.response?.data?.message || "Failed to accept appointment";
+      toast.error(message);
+    } finally {
+      setProcessingId(null);
+    }
   };
+
+  const handleDecline = async (appointmentId) => {
+    setProcessingId(appointmentId);
+    try {
+      await doctorService.cancelAppointment(user.id, appointmentId);
+
+      // Remove from list
+      setRequests((prev) =>
+        prev.filter((req) => (req.id || req._id) !== appointmentId),
+      );
+
+      // Close modal if open
+      if (
+        selectedRequest &&
+        (selectedRequest.id || selectedRequest._id) === appointmentId
+      ) {
+        setSelectedRequest(null);
+      }
+
+      toast.success("Appointment declined");
+    } catch (error) {
+      console.error("Error declining appointment:", error);
+      const message =
+        error.response?.data?.message || "Failed to decline appointment";
+      toast.error(message);
+    } finally {
+      setProcessingId(null);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading requests...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 lg:space-y-6">
@@ -130,91 +173,126 @@ export function PendingRequestsPage() {
         </div>
       ) : (
         <div className="grid grid-cols-1 gap-4">
-          {requests.map((request) => (
-            <div
-              key={request.id}
-              className="bg-white rounded-xl lg:rounded-2xl p-4 lg:p-5 border-2 border-yellow-200 hover:border-yellow-400 hover:shadow-lg transition-all"
-            >
-              <div className="flex flex-col lg:flex-row lg:items-center gap-4">
-                {/* Patient Info */}
-                <div className="flex items-start gap-3 lg:gap-4 flex-1">
-                  <div className="w-12 h-12 lg:w-16 lg:h-16 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
-                    <ImageWithFallback
-                      src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop"
-                      alt={request.patientName}
-                      className="w-full h-full object-cover"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2 mb-2">
-                      <div>
-                        <h3 className="font-['Poppins:SemiBold',sans-serif] text-[15px] lg:text-[16px] text-[#171717] mb-1">
-                          {request.patientName}
-                        </h3>
-                        <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-gray-500">
-                          {request.age} years • {request.gender}
-                        </p>
-                      </div>
-                      <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full font-['Poppins:Medium',sans-serif] text-[11px] lg:text-[12px] whitespace-nowrap">
-                        Pending
-                      </span>
-                    </div>
+          {requests.map((request) => {
+            const requestId = request.id || request._id;
+            const isProcessing = processingId === requestId;
 
-                    <div className="space-y-2">
-                      <div className="flex items-center gap-2 text-gray-600">
-                        <User className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                        <span className="font-['Poppins:Medium',sans-serif] text-[12px] lg:text-[13px]">
-                          {request.reason}
+            return (
+              <div
+                key={requestId}
+                className="bg-white rounded-xl lg:rounded-2xl p-4 lg:p-5 border-2 border-yellow-200 hover:border-yellow-400 hover:shadow-lg transition-all"
+              >
+                <div className="flex flex-col lg:flex-row lg:items-center gap-4">
+                  {/* Patient Info */}
+                  <div className="flex items-start gap-3 lg:gap-4 flex-1">
+                    <div className="w-12 h-12 lg:w-16 lg:h-16 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
+                      <ImageWithFallback
+                        src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop"
+                        alt={
+                          request.patientName ||
+                          request.patient?.name ||
+                          "Patient"
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div>
+                          <h3 className="font-['Poppins:SemiBold',sans-serif] text-[15px] lg:text-[16px] text-[#171717] mb-1">
+                            {request.patientName ||
+                              request.patient?.name ||
+                              "Patient"}
+                          </h3>
+                          <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-gray-500">
+                            Age: {request.age || "N/A"} • Gender:{" "}
+                            {request.gender || "N/A"}
+                          </p>
+                        </div>
+                        <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full font-['Poppins:Medium',sans-serif] text-[11px] lg:text-[12px] whitespace-nowrap">
+                          Pending
                         </span>
                       </div>
-                      <div className="flex items-center gap-2 text-gray-600">
-                        <Calendar className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                        <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
-                          {request.date}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-gray-600">
-                        <Clock className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                        <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
-                          {request.time}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-2 text-gray-600">
-                        <MapPin className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                        <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
-                          {request.location}
-                        </span>
+
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2 text-gray-600">
+                          <User className="w-4 h-4 text-yellow-600 flex-shrink-0" />
+                          <span className="font-['Poppins:Medium',sans-serif] text-[12px] lg:text-[13px]">
+                            {request.complaint ||
+                              request.reason ||
+                              "General checkup"}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-gray-600">
+                          <Calendar className="w-4 h-4 text-yellow-600 flex-shrink-0" />
+                          <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
+                            {new Date(
+                              request.appointmentDate || request.date,
+                            ).toLocaleDateString()}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-2 text-gray-600">
+                          <Clock className="w-4 h-4 text-yellow-600 flex-shrink-0" />
+                          <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
+                            {request.appointmentTime || request.time}
+                          </span>
+                        </div>
+                        {request.location && (
+                          <div className="flex items-center gap-2 text-gray-600">
+                            <MapPin className="w-4 h-4 text-yellow-600 flex-shrink-0" />
+                            <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
+                              {request.location}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
                   </div>
-                </div>
 
-                {/* Action Buttons */}
-                <div className="flex lg:flex-col gap-2 lg:gap-3">
-                  <button
-                    onClick={() => setSelectedRequest(request)}
-                    className="flex-1 lg:flex-none lg:w-[140px] px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] hover:bg-gray-50 transition-colors"
-                  >
-                    View Details
-                  </button>
-                  <button
-                    onClick={() => handleAccept(request.id)}
-                    className="flex-1 lg:flex-none lg:w-[140px] px-4 py-2.5 rounded-lg bg-green-600 text-white font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] hover:bg-green-700 transition-colors flex items-center justify-center gap-2"
-                  >
-                    <Check className="w-4 h-4" />
-                    Accept
-                  </button>
-                  <button
-                    onClick={() => handleDecline(request.id)}
-                    className="flex-1 lg:flex-none lg:w-[140px] px-4 py-2.5 rounded-lg bg-red-600 text-white font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] hover:bg-red-700 transition-colors flex items-center justify-center gap-2"
-                  >
-                    <X className="w-4 h-4" />
-                    Decline
-                  </button>
+                  {/* Action Buttons */}
+                  <div className="flex lg:flex-col gap-2 lg:gap-3">
+                    <button
+                      onClick={() => setSelectedRequest(request)}
+                      className="flex-1 lg:flex-none lg:w-[140px] px-4 py-2.5 rounded-lg border border-gray-300 text-gray-700 font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] hover:bg-gray-50 transition-colors"
+                    >
+                      View Details
+                    </button>
+                    <button
+                      onClick={() => handleAccept(requestId)}
+                      disabled={isProcessing}
+                      className="flex-1 lg:flex-none lg:w-[140px] px-4 py-2.5 rounded-lg bg-green-600 text-white font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      {isProcessing ? (
+                        <>
+                          <span className="loader-small"></span>
+                          Processing...
+                        </>
+                      ) : (
+                        <>
+                          <Check className="w-4 h-4" />
+                          Accept
+                        </>
+                      )}
+                    </button>
+                    <button
+                      onClick={() => handleDecline(requestId)}
+                      disabled={isProcessing}
+                      className="flex-1 lg:flex-none lg:w-[140px] px-4 py-2.5 rounded-lg bg-red-600 text-white font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                    >
+                      {isProcessing ? (
+                        "Processing..."
+                      ) : (
+                        <>
+                          <X className="w-4 h-4" />
+                          Decline
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
@@ -251,22 +329,28 @@ export function PendingRequestsPage() {
               <div className="w-20 h-20 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                 <ImageWithFallback
                   src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop"
-                  alt={selectedRequest.patientName}
+                  alt={
+                    selectedRequest.patientName ||
+                    selectedRequest.patient?.name ||
+                    "Patient"
+                  }
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="flex-1">
                 <h3 className="font-['Poppins:SemiBold',sans-serif] text-[18px] lg:text-[20px] text-[#171717] mb-2">
-                  {selectedRequest.patientName}
+                  {selectedRequest.patientName ||
+                    selectedRequest.patient?.name ||
+                    "Patient"}
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
                   <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600">
                     <span className="text-gray-500">Age:</span>{" "}
-                    {selectedRequest.age} years
+                    {selectedRequest.age || "N/A"}
                   </p>
                   <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600">
                     <span className="text-gray-500">Gender:</span>{" "}
-                    {selectedRequest.gender}
+                    {selectedRequest.gender || "N/A"}
                   </p>
                 </div>
               </div>
@@ -285,65 +369,43 @@ export function PendingRequestsPage() {
                       <span className="font-['Poppins:SemiBold',sans-serif]">
                         Reason:
                       </span>{" "}
-                      {selectedRequest.reason}
+                      {selectedRequest.complaint ||
+                        selectedRequest.reason ||
+                        "General checkup"}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                     <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
-                      {selectedRequest.date}
+                      {new Date(
+                        selectedRequest.appointmentDate || selectedRequest.date,
+                      ).toLocaleDateString()}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                     <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
-                      {selectedRequest.time}
+                      {selectedRequest.appointmentTime || selectedRequest.time}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                    <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
-                      {selectedRequest.location}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-yellow-600 flex-shrink-0" />
-                    <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
-                      {selectedRequest.phone}
-                    </span>
-                  </div>
+                  {selectedRequest.location && (
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-4 h-4 text-yellow-600 flex-shrink-0" />
+                      <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
+                        {selectedRequest.location}
+                      </span>
+                    </div>
+                  )}
+                  {selectedRequest.phone && (
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-4 h-4 text-yellow-600 flex-shrink-0" />
+                      <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
+                        {selectedRequest.phone}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
-
-              {selectedRequest.symptoms && (
-                <div>
-                  <h4 className="font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] text-[#171717] mb-2">
-                    Symptoms / Notes
-                  </h4>
-                  <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600 bg-gray-50 rounded-lg p-4">
-                    {selectedRequest.symptoms}
-                  </p>
-                </div>
-              )}
-
-              {selectedRequest.medicalHistory &&
-                selectedRequest.medicalHistory.length > 0 && (
-                  <div>
-                    <h4 className="font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] text-[#171717] mb-2">
-                      Medical History
-                    </h4>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedRequest.medicalHistory.map((item, index) => (
-                        <span
-                          key={index}
-                          className="px-3 py-1.5 bg-blue-50 text-blue-700 rounded-full font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]"
-                        >
-                          {item}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                )}
             </div>
 
             {/* Modal Actions */}
@@ -355,15 +417,25 @@ export function PendingRequestsPage() {
                 Close
               </button>
               <button
-                onClick={() => handleDecline(selectedRequest.id)}
-                className="flex-1 px-6 py-3 rounded-lg bg-red-600 text-white font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-red-700 transition-colors flex items-center justify-center gap-2"
+                onClick={() =>
+                  handleDecline(selectedRequest.id || selectedRequest._id)
+                }
+                disabled={
+                  processingId === (selectedRequest.id || selectedRequest._id)
+                }
+                className="flex-1 px-6 py-3 rounded-lg bg-red-600 text-white font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 <X className="w-5 h-5" />
                 Decline Request
               </button>
               <button
-                onClick={() => handleAccept(selectedRequest.id)}
-                className="flex-1 px-6 py-3 rounded-lg bg-green-600 text-white font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-green-700 transition-colors flex items-center justify-center gap-2"
+                onClick={() =>
+                  handleAccept(selectedRequest.id || selectedRequest._id)
+                }
+                disabled={
+                  processingId === (selectedRequest.id || selectedRequest._id)
+                }
+                className="flex-1 px-6 py-3 rounded-lg bg-green-600 text-white font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
                 <Check className="w-5 h-5" />
                 Accept Request

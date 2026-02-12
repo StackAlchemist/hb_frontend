@@ -7,8 +7,12 @@ import {
   User,
   ArrowRight,
   MapPin,
+  Briefcase,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { useAuth } from "../contexts/AuthContext";
+import doctorService from "../services/api/doctorService";
+import { toast } from "react-toastify";
 
 const ImageWithFallback = ({ src, alt, className }) => {
   const [error, setError] = useState(false);
@@ -46,52 +50,96 @@ const StarIcon = ({ className }) => (
   </svg>
 );
 
-const upcomingAppointments = [
-  {
-    id: "1",
-    patientName: "Emily Rodriguez",
-    reason: "Skin Consultation",
-    date: "January 29, 2026",
-    time: "11:15 AM",
-    location: "Clinic, 5th Floor",
-    status: "accepted",
-  },
-  {
-    id: "2",
-    patientName: "James Wilson",
-    reason: "Post-Surgery Follow-up",
-    date: "January 29, 2026",
-    time: "3:45 PM",
-    location: "Medical Center, Room 105",
-    status: "accepted",
-  },
-];
-
-const pendingRequests = [
-  {
-    id: "1",
-    patientName: "Sarah Johnson",
-    reason: "Regular Checkup",
-    date: "January 28, 2026",
-    time: "10:00 AM",
-  },
-  {
-    id: "2",
-    patientName: "Michael Chen",
-    reason: "Follow-up Consultation",
-    date: "January 28, 2026",
-    time: "2:30 PM",
-  },
-];
-
 export function DoctorOverview({ onNavigate }) {
+  const { user } = useAuth();
+  const [loading, setLoading] = useState(true);
+  const [stats, setStats] = useState({
+    pendingRequests: 0,
+    acceptedToday: 0,
+    totalPatients: 0,
+    experience: 0,
+  });
+  const [upcomingAppointments, setUpcomingAppointments] = useState([]);
+  const [pendingRequests, setPendingRequests] = useState([]);
+
+  useEffect(() => {
+    if (user?.id) {
+      fetchDashboardData();
+    }
+  }, [user]);
+
+  const fetchDashboardData = async () => {
+    setLoading(true);
+    try {
+      // Fetch appointments
+      const response = await doctorService.getAppointments(user.id);
+      const appointments = response.appointments || response || [];
+
+      // Separate pending and accepted appointments
+      const pending = appointments.filter((apt) => apt.status === "pending");
+      const accepted = appointments.filter(
+        (apt) => apt.status === "accepted" || apt.status === "confirmed",
+      );
+
+      // Filter today's accepted appointments
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const tomorrow = new Date(today);
+      tomorrow.setDate(tomorrow.getDate() + 1);
+
+      const acceptedToday = accepted.filter((apt) => {
+        const aptDate = new Date(apt.appointmentDate || apt.date);
+        aptDate.setHours(0, 0, 0, 0);
+        return aptDate >= today && aptDate < tomorrow;
+      });
+
+      // Filter upcoming appointments (accepted, future dates)
+      const upcoming = accepted
+        .filter((apt) => {
+          const aptDate = new Date(apt.appointmentDate || apt.date);
+          return aptDate >= new Date();
+        })
+        .sort((a, b) => {
+          const dateA = new Date(a.appointmentDate || a.date);
+          const dateB = new Date(b.appointmentDate || b.date);
+          return dateA - dateB;
+        });
+
+      setPendingRequests(pending.slice(0, 2)); // First 2 for preview
+      setUpcomingAppointments(upcoming.slice(0, 2)); // First 2 for preview
+
+      setStats({
+        pendingRequests: pending.length,
+        acceptedToday: acceptedToday.length,
+        totalPatients: appointments.length, // Can be updated with actual patient count
+        experience: 12, // This should come from doctor profile
+      });
+    } catch (error) {
+      console.error("Error fetching dashboard data:", error);
+      toast.error("Failed to load dashboard data");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-gray-600">Loading dashboard...</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-4 lg:space-y-6">
       {/* Welcome Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-['Poppins:SemiBold',sans-serif] text-[20px] sm:text-[24px] lg:text-[28px] text-[#171717] mb-1">
-            Welcome, Dr. Alexandra!
+            Welcome, {user?.name || "Doctor"}!
           </h1>
           <p className="font-['Poppins:Regular',sans-serif] text-[13px] sm:text-[14px] text-gray-500">
             Here's your schedule overview for today
@@ -100,7 +148,11 @@ export function DoctorOverview({ onNavigate }) {
         <div className="flex items-center gap-2 text-gray-500">
           <Calendar className="w-4 h-4" />
           <span className="font-['Poppins:Regular',sans-serif] text-[13px] sm:text-[14px]">
-            January 25, 2026
+            {new Date().toLocaleDateString("en-US", {
+              month: "long",
+              day: "numeric",
+              year: "numeric",
+            })}
           </span>
         </div>
       </div>
@@ -112,7 +164,7 @@ export function DoctorOverview({ onNavigate }) {
             <AlertCircle className="w-5 h-5 lg:w-6 lg:h-6" />
           </div>
           <p className="font-['Poppins:SemiBold',sans-serif] text-[20px] lg:text-[24px] mb-1">
-            {pendingRequests.length}
+            {stats.pendingRequests}
           </p>
           <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-white/80">
             Pending Requests
@@ -124,7 +176,7 @@ export function DoctorOverview({ onNavigate }) {
             <CheckCircle className="w-5 h-5 lg:w-6 lg:h-6" />
           </div>
           <p className="font-['Poppins:SemiBold',sans-serif] text-[20px] lg:text-[24px] mb-1">
-            {upcomingAppointments.length}
+            {stats.acceptedToday}
           </p>
           <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-white/80">
             Accepted Today
@@ -136,7 +188,7 @@ export function DoctorOverview({ onNavigate }) {
             <Users className="w-5 h-5 lg:w-6 lg:h-6" />
           </div>
           <p className="font-['Poppins:SemiBold',sans-serif] text-[20px] lg:text-[24px] mb-1">
-            127
+            {stats.totalPatients}
           </p>
           <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-white/80">
             Total Patients
@@ -148,7 +200,7 @@ export function DoctorOverview({ onNavigate }) {
             <Clock className="w-5 h-5 lg:w-6 lg:h-6" />
           </div>
           <p className="font-['Poppins:SemiBold',sans-serif] text-[20px] lg:text-[24px] mb-1">
-            12
+            {stats.experience}
           </p>
           <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-white/80">
             Years Experience
@@ -184,36 +236,53 @@ export function DoctorOverview({ onNavigate }) {
 
           {/* Preview Content */}
           <div className="space-y-2.5">
-            {pendingRequests.map((request) => (
-              <div
-                key={request.id}
-                className="bg-yellow-50 rounded-lg p-3 border border-yellow-100"
-              >
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden flex-shrink-0">
-                    <ImageWithFallback
-                      src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop"
-                      alt={request.patientName}
-                      className="w-full h-full object-cover"
-                    />
+            {pendingRequests.length > 0 ? (
+              pendingRequests.map((request) => (
+                <div
+                  key={request._id || request.id}
+                  className="bg-yellow-50 rounded-lg p-3 border border-yellow-100"
+                >
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden flex-shrink-0">
+                      <ImageWithFallback
+                        src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop"
+                        alt={
+                          request.patientName ||
+                          request.patient?.name ||
+                          "Patient"
+                        }
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717] truncate">
+                        {request.patientName ||
+                          request.patient?.name ||
+                          "Patient"}
+                      </p>
+                      <p className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px] text-gray-500">
+                        {request.complaint ||
+                          request.reason ||
+                          "General checkup"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717] truncate">
-                      {request.patientName}
-                    </p>
-                    <p className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px] text-gray-500">
-                      {request.reason}
-                    </p>
+                  <div className="flex items-center gap-2 text-gray-600">
+                    <Clock className="w-3.5 h-3.5 text-yellow-600" />
+                    <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
+                      {new Date(
+                        request.appointmentDate || request.date,
+                      ).toLocaleDateString()}{" "}
+                      • {request.appointmentTime || request.time}
+                    </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 text-gray-600">
-                  <Clock className="w-3.5 h-3.5 text-yellow-600" />
-                  <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
-                    {request.date} • {request.time}
-                  </span>
-                </div>
+              ))
+            ) : (
+              <div className="text-center py-6">
+                <p className="text-sm text-gray-400">No pending requests</p>
               </div>
-            ))}
+            )}
           </div>
 
           <button
@@ -250,42 +319,55 @@ export function DoctorOverview({ onNavigate }) {
 
           {/* Preview Content */}
           <div className="space-y-2.5">
-            {upcomingAppointments.map((apt) => (
-              <div
-                key={apt.id}
-                className="bg-green-50 rounded-lg p-3 border border-green-100"
-              >
-                <div className="flex items-center gap-3 mb-2">
-                  <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden flex-shrink-0">
-                    <ImageWithFallback
-                      src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop"
-                      alt={apt.patientName}
-                      className="w-full h-full object-cover"
-                    />
+            {upcomingAppointments.length > 0 ? (
+              upcomingAppointments.map((apt) => (
+                <div
+                  key={apt._id || apt.id}
+                  className="bg-green-50 rounded-lg p-3 border border-green-100"
+                >
+                  <div className="flex items-center gap-3 mb-2">
+                    <div className="w-10 h-10 rounded-full bg-gray-200 overflow-hidden flex-shrink-0">
+                      <ImageWithFallback
+                        src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=100&h=100&fit=crop"
+                        alt={apt.patientName || apt.patient?.name || "Patient"}
+                        className="w-full h-full object-cover"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717] truncate">
+                        {apt.patientName || apt.patient?.name || "Patient"}
+                      </p>
+                      <p className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px] text-gray-500">
+                        {apt.complaint || apt.reason || "General checkup"}
+                      </p>
+                    </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717] truncate">
-                      {apt.patientName}
-                    </p>
-                    <p className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px] text-gray-500">
-                      {apt.reason}
-                    </p>
+                  <div className="flex items-center gap-2 text-gray-600 mb-1">
+                    <Clock className="w-3.5 h-3.5 text-green-600" />
+                    <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
+                      {new Date(
+                        apt.appointmentDate || apt.date,
+                      ).toLocaleDateString()}{" "}
+                      • {apt.appointmentTime || apt.time}
+                    </span>
                   </div>
+                  {apt.location && (
+                    <div className="flex items-center gap-2 text-gray-600">
+                      <MapPin className="w-3.5 h-3.5 text-green-600" />
+                      <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
+                        {apt.location}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <div className="flex items-center gap-2 text-gray-600">
-                  <Clock className="w-3.5 h-3.5 text-green-600" />
-                  <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
-                    {apt.date} • {apt.time}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 text-gray-600">
-                  <MapPin className="w-3.5 h-3.5 text-green-600" />
-                  <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
-                    {apt.location}
-                  </span>
-                </div>
+              ))
+            ) : (
+              <div className="text-center py-6">
+                <p className="text-sm text-gray-400">
+                  No appointments scheduled
+                </p>
               </div>
-            ))}
+            )}
           </div>
 
           <button
@@ -325,7 +407,7 @@ export function DoctorOverview({ onNavigate }) {
             <div className="w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
               <ImageWithFallback
                 src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&h=150&fit=crop"
-                alt="Dr. Alexandra Boje"
+                alt={user?.name || "Doctor"}
                 className="w-full h-full object-cover"
               />
             </div>
@@ -333,18 +415,18 @@ export function DoctorOverview({ onNavigate }) {
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
                 <div>
                   <p className="font-['Poppins:SemiBold',sans-serif] text-[16px] lg:text-[18px] text-[#171717] mb-1">
-                    Dr. Alexandra Boje
+                    {user?.name || "Doctor"}
                   </p>
                   <p className="font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] text-[#0362f2] mb-2">
-                    Orthopedic Surgeon
+                    Specialist
                   </p>
                   <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-gray-500">
-                    License: MD-123456
+                    {user?.email}
                   </p>
                 </div>
                 <div className="text-left sm:text-right">
                   <p className="font-['Poppins:SemiBold',sans-serif] text-[18px] lg:text-[20px] text-[#0362f2]">
-                    $150
+                    ₦20,000
                   </p>
                   <p className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px] text-gray-500">
                     per consultation
@@ -358,7 +440,7 @@ export function DoctorOverview({ onNavigate }) {
                     Experience
                   </p>
                   <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717]">
-                    12 years
+                    {stats.experience} years
                   </p>
                 </div>
                 <div className="bg-gray-50 rounded-lg p-3">
@@ -366,7 +448,7 @@ export function DoctorOverview({ onNavigate }) {
                     Total Patients
                   </p>
                   <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717]">
-                    127
+                    {stats.totalPatients}
                   </p>
                 </div>
                 <div className="bg-gray-50 rounded-lg p-3 col-span-2 sm:col-span-1">

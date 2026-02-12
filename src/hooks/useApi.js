@@ -31,7 +31,8 @@ const useApi = (apiFunction, options = {}) => {
 
       // Show success toast
       if (showSuccessToast) {
-        const message = successMessage || result.message || "Operation successful";
+        const message =
+          successMessage || result.message || "Operation successful";
         toast.success(message);
       }
 
