@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/exhaustive-deps */
 import {
   Calendar,
   Clock,
@@ -7,13 +8,13 @@ import {
   User,
   ArrowRight,
   MapPin,
-  Briefcase,
 } from "lucide-react";
 import { useState, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
+import { useNavigate } from "react-router-dom";
 import doctorService from "../services/api/doctorService";
-import { toast } from "react-toastify";
 
+// ImageWithFallback component
 const ImageWithFallback = ({ src, alt, className }) => {
   const [error, setError] = useState(false);
 
@@ -23,7 +24,7 @@ const ImageWithFallback = ({ src, alt, className }) => {
         className={`${className} bg-gradient-to-br from-blue-100 to-blue-200 flex items-center justify-center`}
       >
         <span className="text-blue-600 font-semibold text-lg">
-          {alt.charAt(0)}
+          {alt?.charAt(0) || "D"}
         </span>
       </div>
     );
@@ -39,6 +40,7 @@ const ImageWithFallback = ({ src, alt, className }) => {
   );
 };
 
+// StarIcon component
 const StarIcon = ({ className }) => (
   <svg
     className={className}
@@ -50,50 +52,84 @@ const StarIcon = ({ className }) => (
   </svg>
 );
 
-export function DoctorOverview({ onNavigate }) {
+export function DoctorOverview() {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [doctorProfile, setDoctorProfile] = useState(null);
   const [stats, setStats] = useState({
     pendingRequests: 0,
     acceptedToday: 0,
     totalPatients: 0,
-    experience: 0,
+    experience: 12,
   });
   const [upcomingAppointments, setUpcomingAppointments] = useState([]);
   const [pendingRequests, setPendingRequests] = useState([]);
 
+  // Navigation handlers
+  const goToPending = () => navigate("/doctor-dashboard/pending");
+  const goToSchedule = () => navigate("/doctor-dashboard/schedule");
+  const goToProfile = () => navigate("/doctor-dashboard/profile");
+
+  // Load doctor profile from localStorage on mount
+  useEffect(() => {
+    const loadStoredDoctorData = () => {
+      const storedData = localStorage.getItem("doctorData");
+      if (storedData) {
+        try {
+          const parsed = JSON.parse(storedData);
+          setDoctorProfile(parsed);
+        } catch (e) {
+          console.error("Error parsing stored doctor data:", e);
+        }
+      }
+    };
+
+    loadStoredDoctorData();
+  }, []);
+
   useEffect(() => {
     if (user?.id) {
       fetchDashboardData();
+      fetchDoctorProfile();
     }
   }, [user]);
 
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      // Fetch appointments
       const response = await doctorService.getAppointments(user.id);
-      const appointments = response.appointments || response || [];
+      const appointments = response?.appointments || [];
 
-      // Separate pending and accepted appointments
-      const pending = appointments.filter((apt) => apt.status === "pending");
-      const accepted = appointments.filter(
-        (apt) => apt.status === "accepted" || apt.status === "confirmed",
+      const doctorData =
+        doctorProfile || JSON.parse(localStorage.getItem("doctorData") || "{}");
+
+      const pending = appointments.filter(
+        (apt) =>
+          apt?.status === "pending" || apt?.appointmentStatus === "pending",
       );
 
-      // Filter today's accepted appointments
+      const accepted = appointments.filter(
+        (apt) =>
+          apt?.status === "approved" ||
+          apt?.status === "accepted" ||
+          apt?.status === "confirmed" ||
+          apt?.appointmentStatus === "approved" ||
+          apt?.appointmentStatus === "accepted" ||
+          apt?.appointmentStatus === "confirmed",
+      );
+
+      // Calculate today's accepted appointments
       const today = new Date();
       today.setHours(0, 0, 0, 0);
-      const tomorrow = new Date(today);
-      tomorrow.setDate(tomorrow.getDate() + 1);
 
       const acceptedToday = accepted.filter((apt) => {
         const aptDate = new Date(apt.appointmentDate || apt.date);
         aptDate.setHours(0, 0, 0, 0);
-        return aptDate >= today && aptDate < tomorrow;
+        return aptDate.getTime() === today.getTime();
       });
 
-      // Filter upcoming appointments (accepted, future dates)
+      // Get upcoming appointments
       const upcoming = accepted
         .filter((apt) => {
           const aptDate = new Date(apt.appointmentDate || apt.date);
@@ -105,20 +141,43 @@ export function DoctorOverview({ onNavigate }) {
           return dateA - dateB;
         });
 
-      setPendingRequests(pending.slice(0, 2)); // First 2 for preview
-      setUpcomingAppointments(upcoming.slice(0, 2)); // First 2 for preview
+      setPendingRequests(pending.slice(0, 2));
+      setUpcomingAppointments(upcoming.slice(0, 2));
 
       setStats({
         pendingRequests: pending.length,
         acceptedToday: acceptedToday.length,
-        totalPatients: appointments.length, // Can be updated with actual patient count
-        experience: 12, // This should come from doctor profile
+        totalPatients: appointments.length,
+        experience: doctorData?.experience || 12,
       });
     } catch (error) {
       console.error("Error fetching dashboard data:", error);
-      toast.error("Failed to load dashboard data");
+      const doctorData =
+        doctorProfile || JSON.parse(localStorage.getItem("doctorData") || "{}");
+      setStats({
+        pendingRequests: 0,
+        acceptedToday: 0,
+        totalPatients: 0,
+        experience: doctorData?.experience || 12,
+      });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchDoctorProfile = async () => {
+    try {
+      const response = await doctorService.getDoctorProfile(user.id);
+      if (response && response.doctor) {
+        setDoctorProfile(response.doctor);
+        localStorage.setItem("doctorData", JSON.stringify(response.doctor));
+        setStats((prev) => ({
+          ...prev,
+          experience: response.doctor.experience || prev.experience,
+        }));
+      }
+    } catch (error) {
+      console.error("Error fetching doctor profile:", error);
     }
   };
 
@@ -133,13 +192,16 @@ export function DoctorOverview({ onNavigate }) {
     );
   }
 
+  const displayDoctor =
+    doctorProfile || JSON.parse(localStorage.getItem("doctorData") || "{}");
+
   return (
     <div className="space-y-4 lg:space-y-6">
       {/* Welcome Header */}
       <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
         <div>
           <h1 className="font-['Poppins:SemiBold',sans-serif] text-[20px] sm:text-[24px] lg:text-[28px] text-[#171717] mb-1">
-            Welcome, {user?.name || "Doctor"}!
+            Welcome, {displayDoctor?.name || user?.name || "Doctor"}!
           </h1>
           <p className="font-['Poppins:Regular',sans-serif] text-[13px] sm:text-[14px] text-gray-500">
             Here's your schedule overview for today
@@ -227,7 +289,7 @@ export function DoctorOverview({ onNavigate }) {
               </div>
             </div>
             <button
-              onClick={() => onNavigate?.("pending")}
+              onClick={goToPending}
               className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-gray-100 group-hover:bg-yellow-600 flex items-center justify-center transition-colors"
             >
               <ArrowRight className="w-5 h-5 text-gray-600 group-hover:text-white transition-colors" />
@@ -286,10 +348,10 @@ export function DoctorOverview({ onNavigate }) {
           </div>
 
           <button
-            onClick={() => onNavigate?.("pending")}
+            onClick={goToPending}
             className="w-full mt-4 py-2.5 rounded-lg border border-yellow-600 text-yellow-700 font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] hover:bg-yellow-600 hover:text-white transition-colors"
           >
-            Review Requests
+            Review All Requests
           </button>
         </div>
 
@@ -310,7 +372,7 @@ export function DoctorOverview({ onNavigate }) {
               </div>
             </div>
             <button
-              onClick={() => onNavigate?.("schedule")}
+              onClick={goToSchedule}
               className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-gray-100 group-hover:bg-green-600 flex items-center justify-center transition-colors"
             >
               <ArrowRight className="w-5 h-5 text-gray-600 group-hover:text-white transition-colors" />
@@ -342,7 +404,7 @@ export function DoctorOverview({ onNavigate }) {
                       </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 text-gray-600 mb-1">
+                  <div className="flex items-center gap-2 text-gray-600">
                     <Clock className="w-3.5 h-3.5 text-green-600" />
                     <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
                       {new Date(
@@ -351,14 +413,6 @@ export function DoctorOverview({ onNavigate }) {
                       • {apt.appointmentTime || apt.time}
                     </span>
                   </div>
-                  {apt.location && (
-                    <div className="flex items-center gap-2 text-gray-600">
-                      <MapPin className="w-3.5 h-3.5 text-green-600" />
-                      <span className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px]">
-                        {apt.location}
-                      </span>
-                    </div>
-                  )}
                 </div>
               ))
             ) : (
@@ -371,10 +425,10 @@ export function DoctorOverview({ onNavigate }) {
           </div>
 
           <button
-            onClick={() => onNavigate?.("schedule")}
+            onClick={goToSchedule}
             className="w-full mt-4 py-2.5 rounded-lg border border-green-600 text-green-700 font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] hover:bg-green-600 hover:text-white transition-colors"
           >
-            View All Appointments
+            View Full Schedule
           </button>
         </div>
 
@@ -395,7 +449,7 @@ export function DoctorOverview({ onNavigate }) {
               </div>
             </div>
             <button
-              onClick={() => onNavigate?.("profile")}
+              onClick={goToProfile}
               className="w-9 h-9 lg:w-10 lg:h-10 rounded-full bg-gray-100 group-hover:bg-[#0362f2] flex items-center justify-center transition-colors"
             >
               <ArrowRight className="w-5 h-5 text-gray-600 group-hover:text-white transition-colors" />
@@ -406,8 +460,11 @@ export function DoctorOverview({ onNavigate }) {
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 sm:gap-6">
             <div className="w-20 h-20 lg:w-24 lg:h-24 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
               <ImageWithFallback
-                src="https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&h=150&fit=crop"
-                alt={user?.name || "Doctor"}
+                src={
+                  displayDoctor?.profileImage ||
+                  "https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=150&h=150&fit=crop"
+                }
+                alt={displayDoctor?.name || "Doctor"}
                 className="w-full h-full object-cover"
               />
             </div>
@@ -415,18 +472,18 @@ export function DoctorOverview({ onNavigate }) {
               <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 mb-4">
                 <div>
                   <p className="font-['Poppins:SemiBold',sans-serif] text-[16px] lg:text-[18px] text-[#171717] mb-1">
-                    {user?.name || "Doctor"}
+                    {displayDoctor?.name || "Doctor"}
                   </p>
                   <p className="font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] text-[#0362f2] mb-2">
-                    Specialist
+                    {displayDoctor?.specialization || "Specialist"}
                   </p>
                   <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-gray-500">
-                    {user?.email}
+                    {displayDoctor?.email || user?.email}
                   </p>
                 </div>
                 <div className="text-left sm:text-right">
                   <p className="font-['Poppins:SemiBold',sans-serif] text-[18px] lg:text-[20px] text-[#0362f2]">
-                    ₦20,000
+                    ₦{displayDoctor?.fee?.toLocaleString() || "20,000"}
                   </p>
                   <p className="font-['Poppins:Regular',sans-serif] text-[11px] lg:text-[12px] text-gray-500">
                     per consultation
@@ -440,7 +497,7 @@ export function DoctorOverview({ onNavigate }) {
                     Experience
                   </p>
                   <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717]">
-                    {stats.experience} years
+                    {displayDoctor?.experience || stats.experience} years
                   </p>
                 </div>
                 <div className="bg-gray-50 rounded-lg p-3">
@@ -457,7 +514,7 @@ export function DoctorOverview({ onNavigate }) {
                   </p>
                   <div className="flex items-center gap-1">
                     <p className="font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] text-[#171717]">
-                      4.8
+                      {displayDoctor?.rating || "4.8"}
                     </p>
                     <StarIcon className="w-4 h-4 text-yellow-500" />
                   </div>
@@ -467,7 +524,7 @@ export function DoctorOverview({ onNavigate }) {
           </div>
 
           <button
-            onClick={() => onNavigate?.("profile")}
+            onClick={goToProfile}
             className="w-full mt-4 py-2.5 rounded-lg border border-[#0362f2] text-[#0362f2] font-['Poppins:Medium',sans-serif] text-[13px] lg:text-[14px] hover:bg-[#0362f2] hover:text-white transition-colors"
           >
             Edit Profile
@@ -487,7 +544,7 @@ export function DoctorOverview({ onNavigate }) {
             </p>
           </div>
           <button
-            onClick={() => onNavigate?.("pending")}
+            onClick={goToPending}
             className="px-6 py-3 bg-white text-[#0362f2] rounded-xl font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-gray-100 transition-colors whitespace-nowrap"
           >
             View Requests

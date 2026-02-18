@@ -164,12 +164,11 @@ export const NewPatient = () => {
             required
           />
           <BasicInput
-            label={"Age"}
-            id={"age"}
-            name={"age"}
-            type={"number"}
+            label={"Date of Birth"}
+            id={"dob"}
+            name={"dob"}
+            type={"date"}
             onChange={handleFormChange}
-            placeholder={"Enter your age"}
             required
           />
 

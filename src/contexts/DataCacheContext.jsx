@@ -1,14 +1,12 @@
 /* eslint-disable react-refresh/only-export-components */
-// contexts/DataCacheContext.jsx
 import React, { createContext, useContext, useState, useCallback } from "react";
 
 const DataCacheContext = createContext();
 
-// Cache expiry times (in milliseconds)
 const CACHE_DURATIONS = {
-  appointments: 2 * 60 * 1000, // 2 minutes
-  doctors: 5 * 60 * 1000, // 5 minutes
-  biodata: 3 * 60 * 1000, // 3 minutes
+  appointments: 2 * 60 * 1000,
+  doctors: 5 * 60 * 1000,
+  biodata: 3 * 60 * 1000,
 };
 
 export const DataCacheProvider = ({ children }) => {
@@ -18,14 +16,13 @@ export const DataCacheProvider = ({ children }) => {
     biodata: { data: null, timestamp: null },
   });
 
-  // Check if cached data is still valid
   const isCacheValid = useCallback(
     (key) => {
       const cached = cache[key];
       if (!cached.data || !cached.timestamp) return false;
 
       const age = Date.now() - cached.timestamp;
-      const maxAge = CACHE_DURATIONS[key] || 60000; // default 1 minute
+      const maxAge = CACHE_DURATIONS[key] || 60000;
 
       const isValid = age < maxAge;
       console.log(`📦 Cache check for ${key}:`, {
@@ -40,7 +37,6 @@ export const DataCacheProvider = ({ children }) => {
     [cache],
   );
 
-  // Get cached data if valid
   const getCachedData = useCallback(
     (key) => {
       if (isCacheValid(key)) {
@@ -53,7 +49,6 @@ export const DataCacheProvider = ({ children }) => {
     [cache, isCacheValid],
   );
 
-  // Set data in cache
   const setCachedData = useCallback((key, data) => {
     console.log(`💾 Caching data for ${key}:`, data);
     setCache((prev) => ({
@@ -65,7 +60,6 @@ export const DataCacheProvider = ({ children }) => {
     }));
   }, []);
 
-  // Invalidate specific cache
   const invalidateCache = useCallback((key) => {
     console.log(`🗑️ Invalidating cache for ${key}`);
     setCache((prev) => ({
@@ -74,7 +68,6 @@ export const DataCacheProvider = ({ children }) => {
     }));
   }, []);
 
-  // Clear all cache
   const clearAllCache = useCallback(() => {
     console.log("🗑️ Clearing all cache");
     setCache({

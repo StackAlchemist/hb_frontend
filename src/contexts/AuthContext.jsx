@@ -29,7 +29,6 @@ export const AuthProvider = ({ children }) => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Check authentication status on mount
   useEffect(() => {
     const checkAuth = () => {
       if (cookies.authStatus === "loggedIn" && cookies.token) {
@@ -51,7 +50,6 @@ export const AuthProvider = ({ children }) => {
     checkAuth();
   }, [cookies]);
 
-  // Login function
   const login = (userData, userRole, token) => {
     setCookie("authStatus", "loggedIn", { path: "/" });
     setCookie("auth_role", userRole, { path: "/" });
@@ -70,7 +68,6 @@ export const AuthProvider = ({ children }) => {
 
     toast.success(`Welcome back, ${userData.name}!`);
 
-    // Navigate based on role
     if (userRole === "patient") {
       navigate("/patient-dashboard");
     } else if (userRole === "doctor") {
@@ -78,9 +75,7 @@ export const AuthProvider = ({ children }) => {
     }
   };
 
-  // Logout function
   const logout = () => {
-    // Remove all cookies
     removeCookie("authStatus", { path: "/" });
     removeCookie("auth_role", { path: "/" });
     removeCookie("userId", { path: "/" });
@@ -96,7 +91,6 @@ export const AuthProvider = ({ children }) => {
     navigate("/");
   };
 
-  // Update user info
   const updateUser = (userData) => {
     setUser((prev) => ({ ...prev, ...userData }));
     if (userData.name) {

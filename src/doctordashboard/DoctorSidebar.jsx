@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 import {
   Calendar,
   User,
@@ -9,24 +10,47 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
+import { useNavigate, NavLink } from "react-router-dom";
 
 const menuItems = [
-  { id: "overview", icon: LayoutDashboard, label: "Overview" },
-  { id: "pending", icon: AlertCircle, label: "Pending Requests" },
-  { id: "schedule", icon: Calendar, label: "My Schedule" },
-  { id: "profile", icon: User, label: "Profile" },
+  {
+    id: "overview",
+    icon: LayoutDashboard,
+    label: "Overview",
+    path: "/doctor-dashboard",
+  },
+  {
+    id: "pending",
+    icon: AlertCircle,
+    label: "Pending Requests",
+    path: "/doctor-dashboard/pending",
+  },
+  {
+    id: "schedule",
+    icon: Calendar,
+    label: "My Schedule",
+    path: "/doctor-dashboard/schedule",
+  },
+  {
+    id: "profile",
+    icon: User,
+    label: "Profile",
+    path: "/doctor-dashboard/profile",
+  },
 ];
 
 export function DoctorSidebar({ activeTab, onNavigate }) {
   const [isOpen, setIsOpen] = useState(false);
   const { logout } = useAuth();
+  const navigate = useNavigate();
 
-  const handleNavigate = (tab) => {
-    if (tab === "home") {
-      logout();
-      return;
-    }
-    onNavigate(tab);
+  const handleLogout = () => {
+    logout();
+    navigate("/login");
+  };
+
+  const handleMobileNav = (path) => {
+    navigate(path);
     setIsOpen(false);
   };
 
@@ -81,16 +105,16 @@ export function DoctorSidebar({ activeTab, onNavigate }) {
           </div>
         </div>
 
-        {/* Menu Items */}
-        <nav className="flex-1 flex flex-col gap-4 w-full px-4 lg:px-0 lg:items-center">
+        {/* Menu Items - Desktop */}
+        <nav className="hidden lg:flex flex-col gap-4 w-full px-4 lg:px-0 lg:items-center">
           {menuItems.map((item) => (
-            <button
+            <NavLink
               key={item.id}
-              onClick={() => handleNavigate(item.id)}
-              className={`
+              to={item.path}
+              className={({ isActive }) => `
                 w-full lg:w-12 h-12 rounded-xl flex items-center lg:justify-center gap-3 px-4 lg:px-0 transition-all
                 ${
-                  activeTab === item.id
+                  isActive
                     ? "bg-[#0362f2] text-white shadow-lg"
                     : "text-gray-400 hover:bg-gray-100 hover:text-[#0362f2]"
                 }
@@ -101,6 +125,29 @@ export function DoctorSidebar({ activeTab, onNavigate }) {
               <span className="lg:hidden font-['Poppins:Medium',sans-serif] text-[15px]">
                 {item.label}
               </span>
+            </NavLink>
+          ))}
+        </nav>
+
+        {/* Menu Items - Mobile */}
+        <nav className="lg:hidden flex-1 flex flex-col gap-4 w-full px-4">
+          {menuItems.map((item) => (
+            <button
+              key={item.id}
+              onClick={() => handleMobileNav(item.path)}
+              className={`
+                w-full h-12 rounded-xl flex items-center gap-3 px-4 transition-all
+                ${
+                  activeTab === item.id
+                    ? "bg-[#0362f2] text-white shadow-lg"
+                    : "text-gray-400 hover:bg-gray-100 hover:text-[#0362f2]"
+                }
+              `}
+            >
+              <item.icon className="w-6 h-6 flex-shrink-0" />
+              <span className="font-['Poppins:Medium',sans-serif] text-[15px]">
+                {item.label}
+              </span>
             </button>
           ))}
         </nav>
@@ -108,7 +155,7 @@ export function DoctorSidebar({ activeTab, onNavigate }) {
         {/* Bottom Items */}
         <div className="flex flex-col gap-4 w-full px-4 lg:px-0 lg:items-center">
           <button
-            onClick={() => handleNavigate("home")}
+            onClick={handleLogout}
             className="w-full lg:w-12 h-12 rounded-xl flex items-center lg:justify-center gap-3 px-4 lg:px-0 text-gray-400 hover:bg-gray-100 hover:text-red-500 transition-all"
             title="Logout"
           >

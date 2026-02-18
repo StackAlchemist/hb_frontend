@@ -1,3 +1,4 @@
+/* eslint-disable no-unused-vars */
 import {
   Calendar,
   Clock,
@@ -5,8 +6,10 @@ import {
   Phone,
   User,
   CheckCircle,
+  Loader,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import doctorService from "../services/api/doctorService";
 
 const ImageWithFallback = ({ src, alt, className }) => {
   const [error, setError] = useState(false);
@@ -17,7 +20,7 @@ const ImageWithFallback = ({ src, alt, className }) => {
         className={`${className} bg-gradient-to-br from-blue-100 to-blue-200 flex items-center justify-center`}
       >
         <span className="text-blue-600 font-semibold text-lg">
-          {alt.charAt(0)}
+          {alt?.charAt(0) || "P"}
         </span>
       </div>
     );
@@ -48,81 +51,130 @@ const CloseIcon = ({ className }) => (
   </svg>
 );
 
-const mockScheduledAppointments = [
-  {
-    id: "1",
-    patientName: "Emily Rodriguez",
-    age: 28,
-    gender: "Female",
-    date: "January 29, 2026",
-    time: "11:15 AM - 12:00 PM",
-    location: "Clinic, 5th Floor",
-    reason: "Skin Consultation",
-    phone: "+1 (555) 345-6789",
-    symptoms:
-      "Persistent skin rash on arms and legs. Started about 2 weeks ago.",
-    medicalHistory: ["Eczema"],
-  },
-  {
-    id: "2",
-    patientName: "James Wilson",
-    age: 55,
-    gender: "Male",
-    date: "January 29, 2026",
-    time: "3:45 PM - 4:30 PM",
-    location: "Medical Center, Room 105",
-    reason: "Post-Surgery Follow-up",
-    phone: "+1 (555) 456-7890",
-    symptoms:
-      "Post-surgery check. Recovery seems to be going well but want to ensure everything is on track.",
-    medicalHistory: ["Knee Surgery - 2 months ago"],
-  },
-  {
-    id: "3",
-    patientName: "Robert Martinez",
-    age: 42,
-    gender: "Male",
-    date: "January 30, 2026",
-    time: "2:00 PM - 3:00 PM",
-    location: "Medical Center, Room 203",
-    reason: "Diabetes Management",
-    phone: "+1 (555) 678-9012",
-    symptoms:
-      "Regular diabetes checkup. Blood sugar levels have been fluctuating.",
-    medicalHistory: ["Type 2 Diabetes", "High Cholesterol"],
-  },
-  {
-    id: "4",
-    patientName: "Jennifer Davis",
-    age: 35,
-    gender: "Female",
-    date: "January 31, 2026",
-    time: "10:30 AM - 11:30 AM",
-    location: "Medical Center, Room 203",
-    reason: "Prenatal Checkup",
-    phone: "+1 (555) 789-0123",
-    symptoms:
-      "Regular prenatal appointment. Everything has been going well so far.",
-    medicalHistory: ["Pregnancy - 20 weeks"],
-  },
-  {
-    id: "5",
-    patientName: "David Kim",
-    age: 48,
-    gender: "Male",
-    date: "January 31, 2026",
-    time: "1:00 PM - 2:00 PM",
-    location: "Clinic, 5th Floor",
-    reason: "Cardiac Consultation",
-    phone: "+1 (555) 890-1234",
-    symptoms: "Follow-up for heart health. Recent tests showed some concerns.",
-    medicalHistory: ["High Blood Pressure", "Family History of Heart Disease"],
-  },
-];
+// Function to format appointment data from API
+const formatAppointment = (apt) => {
+  // Handle different possible data structures
+  const patientName =
+    apt.patientName ||
+    apt.patient?.name ||
+    apt.patient?.fullName ||
+    "Unknown Patient";
+
+  const patientAge = apt.age || apt.patient?.age || apt.patientAge || "N/A";
+
+  const patientGender =
+    apt.gender || apt.patient?.gender || apt.patientGender || "Not specified";
+
+  // Format date
+  let formattedDate = "Date not set";
+  if (apt.date) {
+    try {
+      formattedDate = new Date(apt.date).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+      });
+    } catch {
+      formattedDate = apt.date;
+    }
+  } else if (apt.appointmentDate) {
+    try {
+      formattedDate = new Date(apt.appointmentDate).toLocaleDateString(
+        "en-US",
+        {
+          year: "numeric",
+          month: "long",
+          day: "numeric",
+        },
+      );
+    } catch {
+      formattedDate = apt.appointmentDate;
+    }
+  }
+
+  // Format time
+  let formattedTime = "Time not set";
+  if (apt.time) {
+    formattedTime = apt.time;
+  } else if (apt.startTime && apt.endTime) {
+    formattedTime = `${apt.startTime} - ${apt.endTime}`;
+  } else if (apt.appointmentTime) {
+    formattedTime = apt.appointmentTime;
+  }
+
+  return {
+    id: apt._id || apt.id || Math.random().toString(),
+    patientName: patientName,
+    age: patientAge,
+    gender: patientGender,
+    date: formattedDate,
+    time: formattedTime,
+    location: apt.location || apt.clinicLocation || "Main Clinic",
+    reason:
+      apt.reason ||
+      apt.appointmentReason ||
+      apt.consultationReason ||
+      "General Consultation",
+    phone:
+      apt.phone || apt.patient?.phone || apt.contactNumber || "Not provided",
+    symptoms: apt.symptoms || apt.notes || apt.patientNotes || "",
+    medicalHistory: apt.medicalHistory || apt.patient?.medicalHistory || [],
+    status: apt.status || apt.appointmentStatus || "confirmed",
+    doctorId: apt.doctorId,
+    patientId: apt.patientId,
+  };
+};
 
 export function SchedulePage() {
-  const [appointments] = useState(mockScheduledAppointments);
+  const [appointments, setAppointments] = useState([]);
   const [selectedAppointment, setSelectedAppointment] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [doctorId, setDoctorId] = useState(null);
+
+  // Load appointments on component mount
+  useEffect(() => {
+    loadAppointments();
+  }, []);
+
+  const loadAppointments = async () => {
+    setLoading(true);
+    try {
+      // Get doctor ID from localStorage
+      const storedDoctorData = localStorage.getItem("doctorData");
+      let id = null;
+
+      if (storedDoctorData) {
+        const parsedData = JSON.parse(storedDoctorData);
+        id = parsedData._id || parsedData.id;
+        setDoctorId(id);
+      }
+
+      if (id) {
+        // Fetch appointments from API
+        const response = await doctorService.getAppointments(id);
+
+        if (response && response.appointments) {
+          // Format and filter only confirmed/scheduled appointments
+          const formattedAppointments = response.appointments
+            .map(formatAppointment)
+            .filter(
+              (apt) =>
+                apt.status?.toLowerCase() === "confirmed" ||
+                apt.status?.toLowerCase() === "scheduled" ||
+                apt.status?.toLowerCase() === "approved",
+            );
+
+          setAppointments(formattedAppointments);
+        }
+      } else {
+        console.warn("No doctor ID found in localStorage");
+      }
+    } catch (error) {
+      console.error("Error loading appointments:", error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Group appointments by date
   const groupedAppointments = appointments.reduce((acc, apt) => {
@@ -136,6 +188,14 @@ export function SchedulePage() {
   const sortedDates = Object.keys(groupedAppointments).sort((a, b) => {
     return new Date(a).getTime() - new Date(b).getTime();
   });
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <Loader className="w-8 h-8 text-[#0362f2] animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4 lg:space-y-6">
@@ -205,7 +265,7 @@ export function SchedulePage() {
                       <div className="flex items-start gap-3 lg:gap-4 flex-1">
                         <div className="w-12 h-12 lg:w-16 lg:h-16 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                           <ImageWithFallback
-                            src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop"
+                            src={`https://ui-avatars.com/api/?name=${encodeURIComponent(appointment.patientName)}&background=10b981&color=fff&size=64`}
                             alt={appointment.patientName}
                             className="w-full h-full object-cover"
                           />
@@ -217,7 +277,10 @@ export function SchedulePage() {
                                 {appointment.patientName}
                               </h3>
                               <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-gray-500">
-                                {appointment.age} years • {appointment.gender}
+                                {appointment.age !== "N/A"
+                                  ? `${appointment.age} years • `
+                                  : ""}
+                                {appointment.gender}
                               </p>
                             </div>
                             <span className="px-3 py-1 bg-green-100 text-green-700 rounded-full font-['Poppins:Medium',sans-serif] text-[11px] lg:text-[12px] whitespace-nowrap">
@@ -298,7 +361,7 @@ export function SchedulePage() {
             <div className="flex items-start gap-4 mb-6 pb-6 border-b border-gray-100">
               <div className="w-20 h-20 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                 <ImageWithFallback
-                  src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop"
+                  src={`https://ui-avatars.com/api/?name=${encodeURIComponent(selectedAppointment.patientName)}&background=10b981&color=fff&size=80`}
                   alt={selectedAppointment.patientName}
                   className="w-full h-full object-cover"
                 />
@@ -313,10 +376,12 @@ export function SchedulePage() {
                   </span>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
-                  <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600">
-                    <span className="text-gray-500">Age:</span>{" "}
-                    {selectedAppointment.age} years
-                  </p>
+                  {selectedAppointment.age !== "N/A" && (
+                    <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600">
+                      <span className="text-gray-500">Age:</span>{" "}
+                      {selectedAppointment.age} years
+                    </p>
+                  )}
                   <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600">
                     <span className="text-gray-500">Gender:</span>{" "}
                     {selectedAppointment.gender}
@@ -359,12 +424,14 @@ export function SchedulePage() {
                       {selectedAppointment.location}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Phone className="w-4 h-4 text-green-600 flex-shrink-0" />
-                    <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
-                      {selectedAppointment.phone}
-                    </span>
-                  </div>
+                  {selectedAppointment.phone !== "Not provided" && (
+                    <div className="flex items-center gap-2">
+                      <Phone className="w-4 h-4 text-green-600 flex-shrink-0" />
+                      <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
+                        {selectedAppointment.phone}
+                      </span>
+                    </div>
+                  )}
                 </div>
               </div>
 

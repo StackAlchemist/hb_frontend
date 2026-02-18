@@ -22,7 +22,7 @@ const ImageWithFallback = ({ src, alt, className }) => {
         className={`${className} bg-gradient-to-br from-blue-100 to-blue-200 flex items-center justify-center`}
       >
         <span className="text-blue-600 font-semibold text-lg">
-          {alt.charAt(0)}
+          {alt?.charAt(0) || "P"}
         </span>
       </div>
     );
@@ -31,7 +31,7 @@ const ImageWithFallback = ({ src, alt, className }) => {
   return (
     <img
       src={src}
-      alt={alt}
+      alt={alt || "Patient"}
       className={className}
       onError={() => setError(true)}
     />
@@ -54,15 +54,23 @@ export function PendingRequestsPage() {
   const fetchPendingRequests = async () => {
     setLoading(true);
     try {
-      const response = await doctorService.getAppointments(user.id);
-      const appointments = response.appointments || response || [];
+      const result = await doctorService.getAppointments(user.id);
+      console.log("Fetched appointments:", result);
+
+      // Extract appointments from response
+      const appointments = result?.appointments || [];
 
       // Filter only pending appointments
-      const pending = appointments.filter((apt) => apt.status === "pending");
+      const pending = appointments.filter(
+        (apt) =>
+          apt?.status === "pending" || apt?.appointmentStatus === "pending",
+      );
+
       setRequests(pending);
     } catch (error) {
       console.error("Error fetching requests:", error);
       toast.error("Failed to load pending requests");
+      setRequests([]);
     } finally {
       setLoading(false);
     }
@@ -78,7 +86,6 @@ export function PendingRequestsPage() {
         prev.filter((req) => (req.id || req._id) !== appointmentId),
       );
 
-      // Close modal if open
       if (
         selectedRequest &&
         (selectedRequest.id || selectedRequest._id) === appointmentId
@@ -87,6 +94,9 @@ export function PendingRequestsPage() {
       }
 
       toast.success("Appointment accepted successfully!");
+
+      // Refresh to be sure
+      setTimeout(() => fetchPendingRequests(), 500);
     } catch (error) {
       console.error("Error accepting appointment:", error);
       const message =
@@ -102,12 +112,10 @@ export function PendingRequestsPage() {
     try {
       await doctorService.cancelAppointment(user.id, appointmentId);
 
-      // Remove from list
       setRequests((prev) =>
         prev.filter((req) => (req.id || req._id) !== appointmentId),
       );
 
-      // Close modal if open
       if (
         selectedRequest &&
         (selectedRequest.id || selectedRequest._id) === appointmentId
@@ -116,6 +124,9 @@ export function PendingRequestsPage() {
       }
 
       toast.success("Appointment declined");
+
+      // Refresh to be sure
+      setTimeout(() => fetchPendingRequests(), 500);
     } catch (error) {
       console.error("Error declining appointment:", error);
       const message =
@@ -124,6 +135,32 @@ export function PendingRequestsPage() {
     } finally {
       setProcessingId(null);
     }
+  };
+
+  // Helper function to safely get request ID
+  const getRequestId = (request) => {
+    return request?.id || request?._id;
+  };
+
+  // Helper function to safely get patient name
+  const getPatientName = (request) => {
+    return request?.patientName || request?.patient?.name || "Patient";
+  };
+
+  // Helper function to safely get complaint/reason
+  const getComplaint = (request) => {
+    return request?.complaint || request?.reason || "General checkup";
+  };
+
+  // Helper function to safely get appointment date
+  const getAppointmentDate = (request) => {
+    const date = request?.appointmentDate || request?.date;
+    return date ? new Date(date).toLocaleDateString() : "Date not set";
+  };
+
+  // Helper function to safely get appointment time
+  const getAppointmentTime = (request) => {
+    return request?.appointmentTime || request?.time || "Time not set";
   };
 
   if (loading) {
@@ -174,7 +211,7 @@ export function PendingRequestsPage() {
       ) : (
         <div className="grid grid-cols-1 gap-4">
           {requests.map((request) => {
-            const requestId = request.id || request._id;
+            const requestId = getRequestId(request);
             const isProcessing = processingId === requestId;
 
             return (
@@ -188,11 +225,7 @@ export function PendingRequestsPage() {
                     <div className="w-12 h-12 lg:w-16 lg:h-16 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                       <ImageWithFallback
                         src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop"
-                        alt={
-                          request.patientName ||
-                          request.patient?.name ||
-                          "Patient"
-                        }
+                        alt={getPatientName(request)}
                         className="w-full h-full object-cover"
                       />
                     </div>
@@ -200,13 +233,11 @@ export function PendingRequestsPage() {
                       <div className="flex items-start justify-between gap-2 mb-2">
                         <div>
                           <h3 className="font-['Poppins:SemiBold',sans-serif] text-[15px] lg:text-[16px] text-[#171717] mb-1">
-                            {request.patientName ||
-                              request.patient?.name ||
-                              "Patient"}
+                            {getPatientName(request)}
                           </h3>
                           <p className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px] text-gray-500">
-                            Age: {request.age || "N/A"} • Gender:{" "}
-                            {request.gender || "N/A"}
+                            Age: {request?.age || "N/A"} • Gender:{" "}
+                            {request?.gender || "N/A"}
                           </p>
                         </div>
                         <span className="px-3 py-1 bg-yellow-100 text-yellow-700 rounded-full font-['Poppins:Medium',sans-serif] text-[11px] lg:text-[12px] whitespace-nowrap">
@@ -218,26 +249,22 @@ export function PendingRequestsPage() {
                         <div className="flex items-center gap-2 text-gray-600">
                           <User className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                           <span className="font-['Poppins:Medium',sans-serif] text-[12px] lg:text-[13px]">
-                            {request.complaint ||
-                              request.reason ||
-                              "General checkup"}
+                            {getComplaint(request)}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-gray-600">
                           <Calendar className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                           <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
-                            {new Date(
-                              request.appointmentDate || request.date,
-                            ).toLocaleDateString()}
+                            {getAppointmentDate(request)}
                           </span>
                         </div>
                         <div className="flex items-center gap-2 text-gray-600">
                           <Clock className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                           <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
-                            {request.appointmentTime || request.time}
+                            {getAppointmentTime(request)}
                           </span>
                         </div>
-                        {request.location && (
+                        {request?.location && (
                           <div className="flex items-center gap-2 text-gray-600">
                             <MapPin className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                             <span className="font-['Poppins:Regular',sans-serif] text-[12px] lg:text-[13px]">
@@ -264,7 +291,7 @@ export function PendingRequestsPage() {
                     >
                       {isProcessing ? (
                         <>
-                          <span className="loader-small"></span>
+                          <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
                           Processing...
                         </>
                       ) : (
@@ -280,7 +307,10 @@ export function PendingRequestsPage() {
                       className="flex-1 lg:flex-none lg:w-[140px] px-4 py-2.5 rounded-lg bg-red-600 text-white font-['Poppins:SemiBold',sans-serif] text-[13px] lg:text-[14px] hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
                     >
                       {isProcessing ? (
-                        "Processing..."
+                        <>
+                          <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                          Processing...
+                        </>
                       ) : (
                         <>
                           <X className="w-4 h-4" />
@@ -329,28 +359,22 @@ export function PendingRequestsPage() {
               <div className="w-20 h-20 rounded-full bg-gray-100 overflow-hidden flex-shrink-0">
                 <ImageWithFallback
                   src="https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=150&h=150&fit=crop"
-                  alt={
-                    selectedRequest.patientName ||
-                    selectedRequest.patient?.name ||
-                    "Patient"
-                  }
+                  alt={getPatientName(selectedRequest)}
                   className="w-full h-full object-cover"
                 />
               </div>
               <div className="flex-1">
                 <h3 className="font-['Poppins:SemiBold',sans-serif] text-[18px] lg:text-[20px] text-[#171717] mb-2">
-                  {selectedRequest.patientName ||
-                    selectedRequest.patient?.name ||
-                    "Patient"}
+                  {getPatientName(selectedRequest)}
                 </h3>
                 <div className="grid grid-cols-2 gap-2">
                   <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600">
                     <span className="text-gray-500">Age:</span>{" "}
-                    {selectedRequest.age || "N/A"}
+                    {selectedRequest?.age || "N/A"}
                   </p>
                   <p className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-600">
                     <span className="text-gray-500">Gender:</span>{" "}
-                    {selectedRequest.gender || "N/A"}
+                    {selectedRequest?.gender || "N/A"}
                   </p>
                 </div>
               </div>
@@ -369,26 +393,22 @@ export function PendingRequestsPage() {
                       <span className="font-['Poppins:SemiBold',sans-serif]">
                         Reason:
                       </span>{" "}
-                      {selectedRequest.complaint ||
-                        selectedRequest.reason ||
-                        "General checkup"}
+                      {getComplaint(selectedRequest)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                     <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
-                      {new Date(
-                        selectedRequest.appointmentDate || selectedRequest.date,
-                      ).toLocaleDateString()}
+                      {getAppointmentDate(selectedRequest)}
                     </span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Clock className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                     <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
-                      {selectedRequest.appointmentTime || selectedRequest.time}
+                      {getAppointmentTime(selectedRequest)}
                     </span>
                   </div>
-                  {selectedRequest.location && (
+                  {selectedRequest?.location && (
                     <div className="flex items-center gap-2">
                       <MapPin className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                       <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
@@ -396,7 +416,7 @@ export function PendingRequestsPage() {
                       </span>
                     </div>
                   )}
-                  {selectedRequest.phone && (
+                  {selectedRequest?.phone && (
                     <div className="flex items-center gap-2">
                       <Phone className="w-4 h-4 text-yellow-600 flex-shrink-0" />
                       <span className="font-['Poppins:Regular',sans-serif] text-[13px] lg:text-[14px] text-gray-700">
@@ -417,28 +437,38 @@ export function PendingRequestsPage() {
                 Close
               </button>
               <button
-                onClick={() =>
-                  handleDecline(selectedRequest.id || selectedRequest._id)
-                }
-                disabled={
-                  processingId === (selectedRequest.id || selectedRequest._id)
-                }
+                onClick={() => handleDecline(getRequestId(selectedRequest))}
+                disabled={processingId === getRequestId(selectedRequest)}
                 className="flex-1 px-6 py-3 rounded-lg bg-red-600 text-white font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-red-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                <X className="w-5 h-5" />
-                Decline Request
+                {processingId === getRequestId(selectedRequest) ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    Processing...
+                  </>
+                ) : (
+                  <>
+                    <X className="w-5 h-5" />
+                    Decline Request
+                  </>
+                )}
               </button>
               <button
-                onClick={() =>
-                  handleAccept(selectedRequest.id || selectedRequest._id)
-                }
-                disabled={
-                  processingId === (selectedRequest.id || selectedRequest._id)
-                }
+                onClick={() => handleAccept(getRequestId(selectedRequest))}
+                disabled={processingId === getRequestId(selectedRequest)}
                 className="flex-1 px-6 py-3 rounded-lg bg-green-600 text-white font-['Poppins:SemiBold',sans-serif] text-[14px] lg:text-[15px] hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
               >
-                <Check className="w-5 h-5" />
-                Accept Request
+                {processingId === getRequestId(selectedRequest) ? (
+                  <>
+                    <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+                    Processing...
+                  </>
+                ) : (
+                  <>
+                    <Check className="w-5 h-5" />
+                    Accept Request
+                  </>
+                )}
               </button>
             </div>
           </div>

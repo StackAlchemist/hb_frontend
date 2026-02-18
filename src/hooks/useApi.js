@@ -1,12 +1,6 @@
 import { useState } from "react";
 import { toast } from "react-toastify";
 
-/**
- * Custom hook for handling API calls with loading states and toast notifications
- * @param {Function} apiFunction - The API function to call
- * @param {Object} options - Configuration options
- * @returns {Object} - { data, loading, error, execute }
- */
 const useApi = (apiFunction, options = {}) => {
   const {
     successMessage = null,
@@ -29,14 +23,12 @@ const useApi = (apiFunction, options = {}) => {
       const result = await apiFunction(...args);
       setData(result);
 
-      // Show success toast
       if (showSuccessToast) {
         const message =
           successMessage || result.message || "Operation successful";
         toast.success(message);
       }
 
-      // Call success callback
       if (onSuccess) {
         onSuccess(result);
       }
@@ -52,12 +44,10 @@ const useApi = (apiFunction, options = {}) => {
 
       setError(errorMsg);
 
-      // Show error toast
       if (showErrorToast) {
         toast.error(errorMsg);
       }
 
-      // Call error callback
       if (onError) {
         onError(err);
       }

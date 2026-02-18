@@ -1,11 +1,6 @@
-// services/api/patientService.js
 import axiosInstance from "./axiosInstance";
 
 const patientService = {
-  /**
-   * Create new patient account
-   * POST /api/patients/create
-   */
   createPatient: async (patientData) => {
     console.log("📞 patientService.createPatient called with:", patientData);
     try {
@@ -24,10 +19,6 @@ const patientService = {
     }
   },
 
-  /**
-   * Patient login
-   * POST /api/patients/login
-   */
   login: async (email, password) => {
     console.log("📞 patientService.login called with:", { email });
     try {
@@ -43,12 +34,6 @@ const patientService = {
     }
   },
 
-  /**
-   * Get patient appointments (cache-aware)
-   * GET /api/patients/get-appointments
-   * NOTE: Backend expects userId in request body, which is unusual for GET
-   * We'll send it as query parameter instead (RESTful approach)
-   */
   getAppointments: async (
     userId,
     { useCache = true, getCachedData, setCachedData } = {},
@@ -57,7 +42,6 @@ const patientService = {
     console.log("- userId:", userId);
     console.log("- useCache:", useCache);
 
-    // Check cache first
     if (useCache && getCachedData) {
       const cached = getCachedData("appointments");
       if (cached) {
@@ -67,16 +51,14 @@ const patientService = {
     }
 
     try {
-      // Primary approach: Send userId as query parameter (RESTful)
       const response = await axiosInstance.get(
         "/api/patients/get-appointments",
         {
-          params: { userId }, // Query parameter: ?userId=xxx
+          params: { userId },
         },
       );
       console.log("✅ getAppointments response:", response.data);
 
-      // Cache the result
       if (setCachedData) {
         setCachedData("appointments", response.data);
       }
@@ -88,13 +70,12 @@ const patientService = {
         error.response?.data || error.message,
       );
 
-      // Fallback: Try with request body (if backend doesn't accept params)
       try {
         console.log("⚠️ Retrying with request body...");
         const response = await axiosInstance.request({
           method: "GET",
           url: "/api/patients/get-appointments",
-          data: { userId }, // Request body (non-standard for GET)
+          data: { userId },
         });
         console.log("✅ getAppointments response (with body):", response.data);
 
@@ -113,17 +94,12 @@ const patientService = {
     }
   },
 
-  /**
-   * Book appointment
-   * POST /api/patients/book-appointment
-   */
   bookAppointment: async (appointmentData, { invalidateCache } = {}) => {
     console.log(
       "📞 patientService.bookAppointment called with:",
       appointmentData,
     );
 
-    // Validate required fields
     const requiredFields = [
       "doctorId",
       "userId",
@@ -150,7 +126,6 @@ const patientService = {
       );
       console.log("✅ bookAppointment response:", response.data);
 
-      // Invalidate appointments cache
       if (invalidateCache) {
         invalidateCache("appointments");
       }
@@ -163,7 +138,6 @@ const patientService = {
         data: error.response?.data,
       });
 
-      // Provide specific error messages
       if (error.response?.status === 400) {
         throw new Error(
           error.response?.data?.message ||
@@ -183,10 +157,6 @@ const patientService = {
     }
   },
 
-  /**
-   * Cancel appointment
-   * POST /api/patients/cancel-appointment
-   */
   cancelAppointment: async (
     patientId,
     doctorId,
@@ -206,7 +176,6 @@ const patientService = {
       );
       console.log("✅ cancelAppointment response:", response.data);
 
-      // Invalidate appointments cache
       if (invalidateCache) {
         invalidateCache("appointments");
       }
@@ -221,10 +190,6 @@ const patientService = {
     }
   },
 
-  /**
-   * Get list of doctors (cache-aware)
-   * GET /api/patients/list-doctors
-   */
   listDoctors: async ({
     useCache = true,
     getCachedData,
@@ -232,7 +197,6 @@ const patientService = {
   } = {}) => {
     console.log("📞 patientService.listDoctors called");
 
-    // Check cache first
     if (useCache && getCachedData) {
       const cached = getCachedData("doctors");
       if (cached) {
@@ -245,7 +209,6 @@ const patientService = {
       const response = await axiosInstance.get("/api/patients/list-doctors");
       console.log("✅ listDoctors response:", response.data);
 
-      // Cache the result
       if (setCachedData) {
         setCachedData("doctors", response.data);
       }
@@ -260,16 +223,10 @@ const patientService = {
     }
   },
 
-  /**
-   * Get single doctor details
-   * GET /api/patients/getDoctor
-   * NOTE: Backend expects doctorId in request body (unusual for GET)
-   */
   getDoctor: async (doctorId) => {
     console.log("📞 patientService.getDoctor called - doctorId:", doctorId);
 
     try {
-      // Primary approach: Query parameter (RESTful)
       const response = await axiosInstance.get("/api/patients/getDoctor", {
         params: { doctorId },
       });
@@ -281,7 +238,6 @@ const patientService = {
         error.response?.data || error.message,
       );
 
-      // Fallback: Request body (if backend doesn't accept params)
       try {
         console.log("⚠️ Retrying with request body...");
         const response = await axiosInstance.request({
@@ -301,11 +257,6 @@ const patientService = {
     }
   },
 
-  /**
-   * Update patient biodata
-   * POST /api/patients/update-biodata
-   * REQUIRES: Bearer token authentication
-   */
   updateBiodata: async (patientId, biodata, { invalidateCache } = {}) => {
     console.log("📞 patientService.updateBiodata called with:", {
       patientId,
@@ -319,7 +270,6 @@ const patientService = {
       );
       console.log("✅ updateBiodata response:", response.data);
 
-      // Invalidate biodata cache
       if (invalidateCache) {
         invalidateCache("biodata");
       }
@@ -331,7 +281,6 @@ const patientService = {
         error.response?.data || error.message,
       );
 
-      // Provide specific error messages
       if (error.response?.status === 401 || error.response?.status === 403) {
         throw new Error("Authentication required. Please login again.");
       }
@@ -340,11 +289,6 @@ const patientService = {
     }
   },
 
-  /**
-   * Get patient biodata (cache-aware)
-   * GET /api/patients/biodata
-   * NOTE: Backend expects patientId in request body (unusual for GET)
-   */
   getBiodata: async (
     patientId,
     { useCache = true, getCachedData, setCachedData } = {},
@@ -353,7 +297,6 @@ const patientService = {
     console.log("- patientId:", patientId);
     console.log("- useCache:", useCache);
 
-    // Check cache first
     if (useCache && getCachedData) {
       const cached = getCachedData("biodata");
       if (cached) {
@@ -363,13 +306,11 @@ const patientService = {
     }
 
     try {
-      // Primary approach: Query parameter (RESTful)
       const response = await axiosInstance.get("/api/patients/biodata", {
         params: { patientId },
       });
       console.log("✅ getBiodata response:", response.data);
 
-      // Cache the result
       if (setCachedData) {
         setCachedData("biodata", response.data);
       }
@@ -381,7 +322,6 @@ const patientService = {
         error.response?.data || error.message,
       );
 
-      // Fallback: Request body (if backend doesn't accept params)
       try {
         console.log("⚠️ Retrying with request body...");
         const response = await axiosInstance.request({

@@ -5,17 +5,15 @@ const API_URL = import.meta.env.VITE_HEALTHBRIDGE_API;
 
 console.log("🌐 API Base URL:", API_URL);
 
-// Create axios instance
 const axiosInstance = axios.create({
   baseURL: API_URL,
   headers: {
     "Content-Type": "application/json",
     Accept: "application/json",
   },
-  timeout: 30000, // 30 seconds timeout
+  timeout: 90000, // Increased to 90 seconds for Render cold starts
 });
 
-// Helper function to get token from cookies
 const getTokenFromCookies = () => {
   const token = document.cookie
     .split("; ")
@@ -25,7 +23,6 @@ const getTokenFromCookies = () => {
   return token;
 };
 
-// Request interceptor - attach token to all requests
 axiosInstance.interceptors.request.use(
   (config) => {
     const token = getTokenFromCookies();
@@ -37,7 +34,6 @@ axiosInstance.interceptors.request.use(
       console.log("⚠️ No token found for request:", config.url);
     }
 
-    // Log request details for debugging
     console.log("📤 API Request:", {
       method: config.method?.toUpperCase(),
       url: config.url,
@@ -54,10 +50,8 @@ axiosInstance.interceptors.request.use(
   },
 );
 
-// Response interceptor - handle errors globally
 axiosInstance.interceptors.response.use(
   (response) => {
-    // Log successful responses
     console.log("📥 API Response:", {
       status: response.status,
       url: response.config.url,
@@ -69,6 +63,7 @@ axiosInstance.interceptors.response.use(
   (error) => {
     console.error("❌ API Error:", {
       message: error.message,
+      code: error.code,
       status: error.response?.status,
       url: error.config?.url,
       data: error.response?.data,
@@ -78,7 +73,6 @@ axiosInstance.interceptors.response.use(
       const { status, data } = error.response;
       const errorMessage = data?.message || data?.error || "An error occurred";
 
-      // Handle specific status codes
       switch (status) {
         case 400:
           console.error("❌ Bad Request (400):", errorMessage);
@@ -122,13 +116,21 @@ axiosInstance.interceptors.response.use(
           toast.error(errorMessage);
       }
     } else if (error.request) {
-      // Request was made but no response received
       console.error("❌ No response received:", error.request);
-      toast.error(
-        "No response from server. Please check your internet connection.",
-      );
+
+      // Check if it's a timeout
+      if (error.code === "ECONNABORTED" || error.message?.includes("timeout")) {
+        console.error("❌ Request timeout - server may be waking up");
+        toast.error(
+          "Request timeout. The server may be starting up. Please wait and try again.",
+          { autoClose: 5000 },
+        );
+      } else {
+        toast.error(
+          "No response from server. Please check your internet connection.",
+        );
+      }
     } else {
-      // Something happened in setting up the request
       console.error("❌ Request setup error:", error.message);
       toast.error("Request failed. Please try again.");
     }
@@ -137,9 +139,7 @@ axiosInstance.interceptors.response.use(
   },
 );
 
-// Handle authentication errors
 const handleAuthenticationError = () => {
-  // Clear all cookies
   const cookies = document.cookie.split(";");
 
   cookies.forEach((cookie) => {
@@ -147,14 +147,12 @@ const handleAuthenticationError = () => {
     document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 UTC; path=/;`;
   });
 
-  console.log("🔐 Cookies cleared due to authentication error");
+  console.log("🔒 Cookies cleared due to authentication error");
 
-  // Show toast notification
   toast.error("Session expired. Please login again.", {
     autoClose: 2000,
   });
 
-  // Redirect to login after a short delay
   setTimeout(() => {
     console.log("🔄 Redirecting to login page...");
     window.location.href = "/access";
