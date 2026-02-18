@@ -6,6 +6,7 @@ import { DoctorOverview } from "./DoctorOverview";
 import { PendingRequestsPage } from "./PendingRequestsPage";
 import { SchedulePage } from "./SchedulePage";
 import { DoctorProfilePage } from "./DoctorProfilePage";
+import { AppointmentHistoryPage } from "./AppointmentHistoryPage";
 import { useAuth } from "../contexts/AuthContext";
 
 export function DoctorDashboard() {
@@ -20,6 +21,8 @@ export function DoctorDashboard() {
       setActiveTab("pending");
     } else if (path.includes("schedule")) {
       setActiveTab("schedule");
+    } else if (path.includes("history")) {
+      setActiveTab("history");
     } else if (path.includes("profile")) {
       setActiveTab("profile");
     } else {
@@ -29,7 +32,6 @@ export function DoctorDashboard() {
 
   const handleNavigate = (tab) => {
     if (tab === "home") {
-      // Handle logout in the sidebar component
       return;
     }
     setActiveTab(tab);
@@ -47,6 +49,7 @@ export function DoctorDashboard() {
             <Route index element={<DoctorOverview />} />
             <Route path="pending" element={<PendingRequestsPage />} />
             <Route path="schedule" element={<SchedulePage />} />
+            <Route path="history" element={<AppointmentHistoryPage />} />
             <Route path="profile" element={<DoctorProfilePage />} />
             {/* Redirect any unknown paths to the main dashboard */}
             <Route

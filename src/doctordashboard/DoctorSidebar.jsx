@@ -7,6 +7,7 @@ import {
   X,
   LayoutDashboard,
   AlertCircle,
+  History,
 } from "lucide-react";
 import { useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
@@ -30,6 +31,12 @@ const menuItems = [
     icon: Calendar,
     label: "My Schedule",
     path: "/doctor-dashboard/schedule",
+  },
+  {
+    id: "history",
+    icon: History,
+    label: "History",
+    path: "/doctor-dashboard/history",
   },
   {
     id: "profile",
@@ -111,6 +118,7 @@ export function DoctorSidebar({ activeTab, onNavigate }) {
             <NavLink
               key={item.id}
               to={item.path}
+              end={item.path === "/doctor-dashboard"}
               className={({ isActive }) => `
                 w-full lg:w-12 h-12 rounded-xl flex items-center lg:justify-center gap-3 px-4 lg:px-0 transition-all
                 ${
